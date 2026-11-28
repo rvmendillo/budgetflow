@@ -192,7 +192,7 @@ struct ConsensusChart: View {
                 LineMark(x: .value("Iteration", p.iteration), y: .value("Weight", p.weight))
                     .foregroundStyle(by: .value("Model", p.model))
             }
-            .chartYAxis { AxisMarks(format: .percent) }
+            .chartYAxis { AxisMarks(format: Fmt.percentAxis) }
             .chartLegend(position: .bottom, alignment: .leading)
             .frame(height: 200)
             Text("Iteration 0 starts at the weighted median of the models' horizon totals. Each pass down-weights models far from the consensus (Tukey biweight, scale \(Fmt.money(report.scale, code: store.currency))) until nothing changes. \(report.converged ? "Converged." : "Stopped at the iteration cap.")")

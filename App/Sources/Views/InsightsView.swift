@@ -90,7 +90,7 @@ struct SavingsRateCard: View {
                 RuleMark(y: .value("Zero", 0)).foregroundStyle(.secondary.opacity(0.4))
             }
             .chartForegroundStyleScale(["30-day": Brand.teal, "Momentum (EWMA)": Brand.indigo, "90-day": Brand.warning])
-            .chartYAxis { AxisMarks(format: .percent) }
+            .chartYAxis { AxisMarks(format: Fmt.percentAxis) }
             .frame(height: 190)
             HStack {
                 metric("30-day", points.last?.rolling30)

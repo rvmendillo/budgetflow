@@ -2,6 +2,9 @@ import Foundation
 import BudgetFlowCore
 
 enum Fmt {
+    /// Explicitly typed so chart axes don't see an ambiguous `.percent`.
+    static let percentAxis: FloatingPointFormatStyle<Double>.Percent = FloatingPointFormatStyle<Double>.Percent().precision(.fractionLength(0))
+
     static func money(_ value: Double, code: String, decimals: Int = 0) -> String {
         guard value.isFinite else { return "—" }
         return value.formatted(.currency(code: code).precision(.fractionLength(decimals)))

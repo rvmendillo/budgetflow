@@ -177,7 +177,7 @@ struct MonthCard: View {
                         .interpolationMethod(.catmullRom)
                         .foregroundStyle(Brand.teal)
                 }
-                .chartYAxis { AxisMarks(format: .percent) }
+                .chartYAxis { AxisMarks(format: Fmt.percentAxis) }
                 .chartXAxis(.hidden)
                 .frame(height: 70)
                 Text("Rolling 30-day savings rate, recalculated every day").font(.caption2).foregroundStyle(.secondary)

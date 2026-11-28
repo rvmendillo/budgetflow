@@ -271,7 +271,7 @@ struct SavingsProjectionCard: View {
                 }
                 RuleMark(y: .value("Zero", 0)).foregroundStyle(.secondary.opacity(0.3))
             }
-            .chartYAxis { AxisMarks(format: .percent) }
+            .chartYAxis { AxisMarks(format: Fmt.percentAxis) }
             .frame(height: 150)
             HStack {
                 LabeledContent("Expected income", value: Fmt.money(forecast.expectedIncome, code: store.currency))
