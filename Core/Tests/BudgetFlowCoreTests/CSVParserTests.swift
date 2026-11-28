@@ -85,14 +85,14 @@ final class ValueParserTests: XCTestCase {
     let manila = TimeZone(identifier: "Asia/Manila")!
 
     func testISODates() {
-        let d = ValueParsers.parseDate("2026-11-27T10:33:14.516Z", timeZone: manila)
-        XCTAssertEqual(d!.timeIntervalSince1970, 1_795_775_594.516, accuracy: 0.0005)
-        XCTAssertEqual(ValueParsers.parseDate("2026-11-27T18:33:14+08:00", timeZone: .current)!.timeIntervalSince1970, 1_795_775_594, accuracy: 0.001)
-        XCTAssertEqual(ValueParsers.parseDate("2026-11-27T18:33:14+0800", timeZone: .current)!.timeIntervalSince1970, 1_795_775_594, accuracy: 0.001)
-        XCTAssertEqual(ValueParsers.parseDate("2026-11-27T05:33:14-05:00", timeZone: .current)!.timeIntervalSince1970, 1_795_775_594, accuracy: 0.001)
+        let d = ValueParsers.parseDate("2026-11-25T07:21:09.384Z", timeZone: manila)
+        XCTAssertEqual(d!.timeIntervalSince1970, 1_795_591_269.384, accuracy: 0.0005)
+        XCTAssertEqual(ValueParsers.parseDate("2026-11-25T15:21:09+08:00", timeZone: .current)!.timeIntervalSince1970, 1_795_591_269, accuracy: 0.001)
+        XCTAssertEqual(ValueParsers.parseDate("2026-11-25T15:21:09+0800", timeZone: .current)!.timeIntervalSince1970, 1_795_591_269, accuracy: 0.001)
+        XCTAssertEqual(ValueParsers.parseDate("2026-11-25T02:21:09-05:00", timeZone: .current)!.timeIntervalSince1970, 1_795_591_269, accuracy: 0.001)
         // No zone → interpreted in the given time zone.
-        XCTAssertEqual(ValueParsers.parseDate("2026-11-27 18:33:14", timeZone: manila)!.timeIntervalSince1970, 1_795_775_594, accuracy: 0.001)
-        XCTAssertEqual(ValueParsers.parseDate("2026-11-27", timeZone: manila)!.timeIntervalSince1970, 1_795_708_800, accuracy: 0.001)
+        XCTAssertEqual(ValueParsers.parseDate("2026-11-25 15:21:09", timeZone: manila)!.timeIntervalSince1970, 1_795_591_269, accuracy: 0.001)
+        XCTAssertEqual(ValueParsers.parseDate("2026-11-25", timeZone: manila)!.timeIntervalSince1970, 1_795_536_000, accuracy: 0.001)
         XCTAssertNil(ValueParsers.parseDate("2026-13-01", timeZone: manila))
         XCTAssertNil(ValueParsers.parseDate("2026-02-30", timeZone: manila))
         XCTAssertNil(ValueParsers.parseDate("yesterday", timeZone: manila))
@@ -100,21 +100,21 @@ final class ValueParserTests: XCTestCase {
 
     func testSlashAndDotDates() {
         let utc = TimeZone(identifier: "UTC")!
-        let a = ValueParsers.parseDate("11/27/2026 10:33:14", timeZone: utc, slashOrder: .monthFirst)!
-        let b = ValueParsers.parseDate("27/11/2026 10:33:14", timeZone: utc, slashOrder: .dayFirst)!
-        let c = ValueParsers.parseDate("27.11.2026 10:33:14", timeZone: utc)!
-        let d = ValueParsers.parseDate("11/27/2026 10:33:14 AM", timeZone: utc)!
+        let a = ValueParsers.parseDate("11/25/2026 07:21:09", timeZone: utc, slashOrder: .monthFirst)!
+        let b = ValueParsers.parseDate("25/11/2026 07:21:09", timeZone: utc, slashOrder: .dayFirst)!
+        let c = ValueParsers.parseDate("25.11.2026 07:21:09", timeZone: utc)!
+        let d = ValueParsers.parseDate("11/25/2026 07:21:09 AM", timeZone: utc)!
         XCTAssertEqual(a, b); XCTAssertEqual(b, c); XCTAssertEqual(c, d)
-        let pm = ValueParsers.parseDate("11/27/2026 10:33 PM", timeZone: utc)!
-        XCTAssertEqual(pm.timeIntervalSince(a), 12 * 3600 - 14, accuracy: 0.001)
-        let midnight = ValueParsers.parseDate("11/27/2026 12:00 AM", timeZone: utc)!
+        let pm = ValueParsers.parseDate("11/25/2026 07:21 PM", timeZone: utc)!
+        XCTAssertEqual(pm.timeIntervalSince(a), 12 * 3600 - 9, accuracy: 0.001)
+        let midnight = ValueParsers.parseDate("11/25/2026 12:00 AM", timeZone: utc)!
         XCTAssertEqual(utc.secondsFromGMT(for: midnight), 0)
         XCTAssertEqual(Calendar(identifier: .gregorian).dateComponents(in: utc, from: midnight).hour, 0)
     }
 
     func testDecimals() {
         let cases: [(String, String)] = [
-            ("858.25", "858.25"), ("-1,234.50", "-1234.5"), ("1.234,50", "1234.5"), ("(45.00)", "-45"),
+            ("642.75", "642.75"), ("-1,234.50", "-1234.5"), ("1.234,50", "1234.5"), ("(45.00)", "-45"),
             ("₱ 1,000", "1000"), ("PHP 12.5", "12.5"), ("12,5", "12.5"), ("1,234,567", "1234567"),
             ("1.234.567", "1234567"), ("+3", "3"), ("45-", "-45"), ("−7.10", "-7.1"), ("0", "0")
         ]

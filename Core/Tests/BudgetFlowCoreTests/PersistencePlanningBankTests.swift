@@ -97,7 +97,7 @@ final class BankSyncTests: XCTestCase {
         var link = BankLink(id: "lnk1", provider: "brankas", institutionName: "Metrobank", status: "pending", createdAt: Date())
         let first = BankSyncMerger.merge(response([
             tx("t1", "2026-11-20", "-1500.00", "MERALCO BILLS PAYMENT"),
-            tx("t2", "2026-11-24T05:00:00Z", "20043.14", "PAYROLL CREDIT"),
+            tx("t2", "2026-11-24T05:00:00Z", "21500.00", "PAYROLL CREDIT"),
             tx("t3", "2026-11-25", "-250.00", "GRAB FOOD", pending: true),
             tx("t4", "2026-11-26", "12.34", "INTEREST EARNED")
         ]), link: &link, into: &snap)

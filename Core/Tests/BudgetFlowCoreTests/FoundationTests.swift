@@ -42,8 +42,8 @@ final class CivilDateTests: XCTestCase {
 
     func testDayClockUsesTimeZone() {
         let manila = DayClock(timeZone: TimeZone(identifier: "Asia/Manila")!)
-        // 2026-11-26T23:05:39Z is already Nov 27 in Manila (+08:00).
-        let instant = Date(timeIntervalSince1970: 1_795_734_339)
+        // 2026-11-26T22:10:00Z is already Nov 27 in Manila (+08:00).
+        let instant = Date(timeIntervalSince1970: 1_795_731_000)
         XCTAssertEqual(manila.civil(for: instant), CivilDate(year: 2026, month: 11, day: 27))
         let utc = DayClock(timeZone: TimeZone(identifier: "UTC")!)
         XCTAssertEqual(utc.civil(for: instant), CivilDate(year: 2026, month: 11, day: 26))
@@ -100,6 +100,6 @@ final class StatsTests: XCTestCase {
     func testDecimalHelpers() {
         XCTAssertEqual(Decimal(string: "2.345")!.rounded(scale: 2), Decimal(string: "2.35")!)
         XCTAssertEqual(Decimal(string: "-2.345")!.rounded(scale: 2), Decimal(string: "-2.35")!)
-        XCTAssertEqual(Decimal(string: "858.25")!.doubleValue, 858.25)
+        XCTAssertEqual(Decimal(string: "642.75")!.doubleValue, 642.75)
     }
 }

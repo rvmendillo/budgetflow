@@ -156,14 +156,14 @@ final class WalletImportTests: XCTestCase {
         let csv = """
         Posting Date,Description,Debit,Credit,Balance
         11/03/2026,ATM WITHDRAWAL,"2,000.00",,10000.00
-        11/05/2026,PAYROLL,,"23,143.99",33143.99
+        11/05/2026,PAYROLL,,"24,850.50",34850.50
         13/05/2026,Bad row,abc,,0
         """
         let r = try WalletCSVImporter.importText(csv, options: WalletImportOptions(timeZone: SyntheticWallet.timeZone, defaultCurrency: "PHP"))
         XCTAssertEqual(r.formatName, "Generic CSV")
         XCTAssertEqual(r.records.count, 2)
         XCTAssertEqual(r.records[0].amount, Decimal(-2000))
-        XCTAssertEqual(r.records[1].amount, Decimal(string: "23143.99")!)
+        XCTAssertEqual(r.records[1].amount, Decimal(string: "24850.50")!)
         XCTAssertEqual(r.records[0].note, "ATM WITHDRAWAL")
         XCTAssertEqual(r.skipped.count, 1)
         // Day-first evidence ("13/05/2026") flips the whole file to dd/MM.
@@ -174,13 +174,13 @@ final class WalletImportTests: XCTestCase {
     func testMobileExportWithSignedAmounts() throws {
         let csv = """
         account,category,currency,amount,ref_currency_amount,type,payment_type,payment_type_local,note,date,gps_latitude,gps_longitude,gps_accuracy_in_meters,warranty_in_month,transfer,payee,labels,envelope_id,custom_category
-        Maya,Groceries,PHP,-858.25,-858.25,Expenses,CASH,Cash,,2026-11-27 18:33:14,,,,0,false,,,1000,
-        Maya,Income,PHP,1000,1000,Income,CASH,Cash,,2026-11-27 19:00:00,,,,0,false,,,5000,Side gig
+        E-Wallet,Groceries,PHP,-642.75,-642.75,Expenses,CASH,Cash,,2026-11-25 15:21:09,,,,0,false,,,1000,
+        E-Wallet,Income,PHP,1000,1000,Income,CASH,Cash,,2026-11-25 19:00:00,,,,0,false,,,5000,Side gig
         """
         let r = try WalletCSVImporter.importText(csv, options: WalletImportOptions(timeZone: SyntheticWallet.timeZone))
         XCTAssertEqual(r.records.count, 2)
-        XCTAssertEqual(r.records[0].amount, Decimal(string: "-858.25")!)
-        XCTAssertEqual(r.records[0].refAmount, Decimal(string: "-858.25")!)
+        XCTAssertEqual(r.records[0].amount, Decimal(string: "-642.75")!)
+        XCTAssertEqual(r.records[0].refAmount, Decimal(string: "-642.75")!)
         XCTAssertEqual(r.records[1].category, "Side gig") // custom_category overrides
         XCTAssertEqual(r.records[1].amount, 1000)
     }

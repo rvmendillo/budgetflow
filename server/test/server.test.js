@@ -50,7 +50,7 @@ const brankasStatement = {
       balance: { cur: 'PHP', num: '1523450', decimal: { places: 2, num: '15234.50' } } },
     transactions: [
       { transaction_id: 'tx_1', date: '2026-11-20T03:00:00Z', type: 'DEBIT', status: 'SUCCESS', amount: { cur: 'PHP', num: '150000' }, descriptor: 'MERALCO' },
-      { transaction_id: 'tx_2', date: '2026-11-24T05:00:00Z', type: 'CREDIT', status: 'SUCCESS', amount: { cur: 'PHP', num: '2004314', decimal: { places: 2, num: '20043.14' } }, descriptor: 'PAYROLL', fields: { name: 'ACME INC' } },
+      { transaction_id: 'tx_2', date: '2026-11-24T05:00:00Z', type: 'CREDIT', status: 'SUCCESS', amount: { cur: 'PHP', num: '2150000', decimal: { places: 2, num: '21500.00' } }, descriptor: 'PAYROLL', fields: { name: 'ACME INC' } },
       { transaction_id: 'tx_3', date: '2026-11-26T05:00:00Z', type: 'DEBIT', status: 'TRANSACTIONSTATUS_PENDING', amount: { cur: 'PHP', num: '25000' }, descriptor: 'GRAB' },
     ],
   }],
@@ -168,7 +168,7 @@ test('brankas amounts and statement normalization', () => {
   const n = normalizeStatement(brankasStatement);
   assert.equal(n.accounts.length, 1);
   assert.deepEqual(n.accounts[0], { id: 'acc_1', name: 'Metro Savings', kind: 'savings', currency: 'PHP', balance: '15234.50', balanceAsOf: '2026-11-27T00:00:00Z', mask: '7890' });
-  assert.deepEqual(n.transactions.map((t) => t.amount), ['-1500.00', '20043.14', '-250.00']);
+  assert.deepEqual(n.transactions.map((t) => t.amount), ['-1500.00', '21500.00', '-250.00']);
   assert.equal(n.transactions[2].pending, true);
   assert.equal(n.transactions[1].description, 'PAYROLL · ACME INC');
 });

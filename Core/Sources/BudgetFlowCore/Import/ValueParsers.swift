@@ -152,7 +152,7 @@ public enum ValueParsers {
 
     // MARK: Numbers
 
-    /// Parses amounts such as `858.25`, `-1,234.50`, `1.234,50`, `(45.00)`, `₱ 1,000`, `PHP 12.5`.
+    /// Parses amounts such as `642.75`, `-1,234.50`, `1.234,50`, `(45.00)`, `₱ 1,000`, `PHP 12.5`.
     public static func parseDecimal(_ raw: String) -> Decimal? {
         var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !s.isEmpty else { return nil }
