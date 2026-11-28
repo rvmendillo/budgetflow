@@ -1,0 +1,168 @@
+import XCTest
+@testable import BudgetFlowCore
+
+final class AnalyticsTests: XCTestCase {
+    func syntheticSnapshot() throws -> (LedgerSnapshot, SyntheticWallet) {
+        let w = SyntheticWallet.make()
+        let r = try WalletCSVImporter.importText(w.csv(), options: WalletImportOptions(timeZone: SyntheticWallet.timeZone))
+        var snap = LedgerSnapshot()
+        snap.settings.timeZoneID = "Asia/Manila"
+        _ = LedgerMerger.mergeImport(r, into: &snap, importID: "t")
+        return (snap, w)
+    }
+
+    func testDailyFlowsDecomposeBalanceChangesExactly() throws {
+        let (snap, w) = try syntheticSnapshot()
+        let clock = DayClock(timeZone: SyntheticWallet.timeZone)
+        let all = DailyFlows.build(transactions: snap.transactions, accountIDs: nil, clock: clock)
+        XCTAssertEqual(all.firstDay, SyntheticWallet.firstDay.dayNumber)
+        XCTAssertEqual(all.lastDay, SyntheticWallet.lastDay.dayNumber)
+        XCTAssertEqual(Stats.sum(all.netSeries), w.totalRef.doubleValue, accuracy: 0.001)
+        XCTAssertEqual(Stats.sum(all.income), w.regularIncome.doubleValue, accuracy: 0.001)
+        XCTAssertEqual(Stats.sum(all.expense), w.regularExpense.doubleValue, accuracy: 0.001)
+        // Internal pairs cancel; only the 4 one-sided transfers of 10,000 remain.
+        XCTAssertEqual(Stats.sum(all.transfer), 40_000, accuracy: 0.001)
+
+        // Scope without the card: card payments now leave the scope, card spending is outside it.
+        let cardID = snap.accounts.first { $0.name == "Card Gold" }!.id
+        let noCard = Set(snap.accounts.map(\.id)).subtracting([cardID])
+        let flows = DailyFlows.build(transactions: snap.transactions, accountIDs: noCard, clock: clock)
+        XCTAssertEqual(Stats.sum(flows.transfer), 40_000 - 12 * 3000, accuracy: 0.001)
+        let cardSpend = w.records.filter { $0.account == "Card Gold" && !$0.transfer }.reduce(0.0) { $0 - $1.ref.doubleValue }
+        XCTAssertEqual(Stats.sum(flows.expense), w.regularExpense.doubleValue - cardSpend, accuracy: 0.001)
+
+        let mid = flows.slice(from: SyntheticWallet.firstDay.dayNumber + 10, to: SyntheticWallet.firstDay.dayNumber + 19)
+        XCTAssertEqual(mid.count, 10)
+        XCTAssertEqual(mid.firstDay, SyntheticWallet.firstDay.dayNumber + 10)
+        XCTAssertEqual(flows.slice(from: 0, to: 10).count, 0)
+    }
+
+    func testSavingsRateWindowsByHand() {
+        var f = DailyFlows(firstDay: 100, count: 40)
+        for i in 0..<40 { f.expense[i] = 10 }
+        f.income[0] = 1000
+        f.income[30] = 500
+        let s = AnalyticsEngine.savingsRateSeries(f)
+        XCTAssertEqual(s.count, 40)
+        XCTAssertNil(s[5].rolling7)
+        XCTAssertEqual(s[6].rolling7!, (1000 - 70) / 1000.0, accuracy: 1e-12)
+        XCTAssertNil(s[7].rolling7) // no income in days 1...7
+        XCTAssertEqual(s[29].rolling30!, (1000 - 300) / 1000.0, accuracy: 1e-12)
+        XCTAssertEqual(s[30].rolling30!, (500 - 300) / 500.0, accuracy: 1e-12) // day 0 left the window
+        XCTAssertEqual(s[36].rolling7!, (500 - 70) / 500.0, accuracy: 1e-12)
+        XCTAssertNil(s[39].rolling90)
+        XCTAssertEqual(s[30].dailyNet, 490)
+        // EWMA available after 30 days and moves toward the recent rate.
+        XCTAssertNil(s[28].ewma)
+        XCTAssertNotNil(s[39].ewma)
+    }
+
+    func testRecurringDetectionOnSyntheticLedger() throws {
+        let (snap, _) = try syntheticSnapshot()
+        let clock = DayClock(timeZone: SyntheticWallet.timeZone)
+        let events = RecurringDetector.events(from: snap.transactions, clock: clock, accountIDs: nil)
+        let asOf = SyntheticWallet.lastDay.dayNumber
+        let streams = RecurringDetector.detect(events, asOf: asOf)
+        func find(_ cat: String, _ anchor: Int) -> RecurringStream? {
+            streams.first { $0.category == cat && $0.cadence == .monthly(anchorDay: anchor) }
+        }
+        let pay9 = try XCTUnwrap(find("Income", 9))
+        let pay24 = try XCTUnwrap(find("Income", 24))
+        let rent = try XCTUnwrap(find("Rent", 5))
+        let internet = try XCTUnwrap(find("Internet", 15))
+        XCTAssertEqual(pay9.typicalAmount, 23_000)
+        XCTAssertEqual(pay24.typicalAmount, 20_000)
+        XCTAssertEqual(pay9.direction, 1)
+        XCTAssertEqual(rent.direction, -1)
+        XCTAssertEqual(rent.typicalAmount, 8000)
+        XCTAssertEqual(internet.typicalAmount, 1699)
+        XCTAssertEqual(pay9.weekendShift, .previousBusinessDay)
+        XCTAssertEqual(pay24.weekendShift, .previousBusinessDay)
+        XCTAssertEqual(rent.weekendShift, .none)
+        XCTAssertEqual(pay9.hitRate, 1)
+        XCTAssertEqual(pay9.occurrenceDays.count, 12)
+        XCTAssertTrue(pay9.isActive)
+        let groceries = try XCTUnwrap(streams.first { $0.category == "Groceries" })
+        XCTAssertEqual(groceries.cadence, .weekly(weekday: 7))
+        // Everyday spending must not be mistaken for bills.
+        XCTAssertFalse(streams.contains { $0.category == "Restaurant, fast-food" || $0.category == "Food & Drinks" || $0.category == "Transportation" })
+        XCTAssertEqual(streams.count, 5, streams.map { "\($0.category) \($0.cadence.title)" }.joined(separator: ", "))
+
+        // Next paydays apply the weekend rule: 2026-01-09 Fri, 2026-05-09 Sat → Fri 8th, 2026-08-09 Sun → Fri 7th.
+        let next = pay9.nextOccurrences(after: asOf, through: CivilDate(year: 2026, month: 8, day: 31).dayNumber).map { CivilDate(dayNumber: $0).iso }
+        XCTAssertEqual(next, ["2026-01-09", "2026-02-09", "2026-03-09", "2026-04-09", "2026-05-08", "2026-06-09", "2026-07-09", "2026-08-07"])
+        let nextRent = rent.nextOccurrences(after: asOf, through: CivilDate(year: 2026, month: 2, day: 28).dayNumber).map { CivilDate(dayNumber: $0).iso }
+        XCTAssertEqual(nextRent, ["2026-01-05", "2026-02-05"])
+        XCTAssertEqual(groceries.nextOccurrences(after: asOf, through: asOf + 14).map { CivilDate(dayNumber: $0).weekday }, [7, 7])
+        XCTAssertEqual(pay9.monthlyEquivalent, 23_000, accuracy: 1e-9)
+    }
+
+    func testNoLookAheadInDetection() throws {
+        let (snap, _) = try syntheticSnapshot()
+        let clock = DayClock(timeZone: SyntheticWallet.timeZone)
+        let events = RecurringDetector.events(from: snap.transactions, clock: clock, accountIDs: nil)
+        let asOf = CivilDate(year: 2025, month: 6, day: 30).dayNumber
+        let streams = RecurringDetector.detect(events, asOf: asOf)
+        for s in streams {
+            XCTAssertTrue(s.occurrenceDays.allSatisfy { $0 <= asOf })
+            XCTAssertLessThanOrEqual(s.lastDay, asOf)
+        }
+        XCTAssertNotNil(streams.first { $0.category == "Income" && $0.cadence == .monthly(anchorDay: 24) })
+    }
+
+    func testAnnualPeakIsLearned() {
+        // Pay on the 24th: 20,000 normally, 60,000 every November (13th-month pay), for 2 years.
+        var events: [FlowEvent] = []
+        var c = CivilDate(year: 2024, month: 1, day: 24)
+        while c <= CivilDate(year: 2025, month: 12, day: 24) {
+            events.append(FlowEvent(id: c.iso, day: c.dayNumber, amount: c.month == 11 ? 60_000 : 20_000, category: "Income"))
+            c = c.adding(months: 1)
+        }
+        let s = RecurringDetector.detect(events, asOf: CivilDate(year: 2025, month: 12, day: 31).dayNumber,
+                                         options: { var o = RecurringDetector.Options(); o.lookbackDays = 800; return o }())
+        XCTAssertEqual(s.count, 1)
+        XCTAssertEqual(s[0].typicalAmount, 20_000)
+        XCTAssertEqual(s[0].annualPeaks[11], 60_000)
+        XCTAssertEqual(s[0].expectedAmount(month: 11), 60_000)
+        XCTAssertEqual(s[0].expectedAmount(month: 10), 20_000)
+    }
+
+    func testReportAndCategories() throws {
+        let (snap, w) = try syntheticSnapshot()
+        let now = SyntheticWallet.instant(SyntheticWallet.lastDay.adding(days: 2), 12, 0)
+        let r = AnalyticsEngine.report(snapshot: snap, scope: .netWorth, now: now)
+        XCTAssertEqual(r.months.count, 12)
+        XCTAssertEqual(r.dataAgeDays, 2)
+        XCTAssertEqual(r.months.reduce(0) { $0 + $1.income }, w.regularIncome.doubleValue, accuracy: 0.001)
+        XCTAssertEqual(r.months.reduce(0) { $0 + $1.expense }, w.regularExpense.doubleValue, accuracy: 0.001)
+        XCTAssertEqual(r.months[0].income, 43_000, accuracy: 0.001)
+        XCTAssertEqual(r.months[0].savingsRate!, (r.months[0].income - r.months[0].expense) / r.months[0].income, accuracy: 1e-12)
+        let shares = r.categoriesLast30.reduce(0) { $0 + $1.share }
+        XCTAssertEqual(shares, 1, accuracy: 1e-9)
+        XCTAssertTrue(r.categoriesLast30.contains { $0.group == "Food & Drinks" })
+        XCTAssertTrue(r.categoriesLast30.contains { $0.group == "Housing" })
+        XCTAssertEqual(r.recurringIncomeShare!, 1, accuracy: 0.0001) // all income is salary
+        XCTAssertEqual(r.incomeVariability!, 0, accuracy: 1e-9)
+        XCTAssertNotNil(r.runway.days)
+        XCTAssertEqual(r.weekdayExpense.count, 7)
+        // Saturday includes groceries → the most expensive weekday.
+        XCTAssertEqual(r.weekdayExpense.firstIndex(of: r.weekdayExpense.max()!), 6)
+    }
+
+    func testLargeExpenseDetection() {
+        let clock = DayClock(timeZone: TimeZone(identifier: "UTC")!)
+        var txns: [LedgerTransaction] = []
+        let base = CivilDate(year: 2026, month: 1, day: 1)
+        for i in 0..<60 {
+            let day = base.adding(days: i * 5)
+            txns.append(LedgerTransaction(id: "f\(i)", accountID: "a", date: clock.noon(day.dayNumber), amount: -Decimal(200 + i % 7),
+                                          currency: "PHP", refAmount: -Decimal(200 + i % 7), category: "Restaurant, fast-food", source: .manual))
+        }
+        let asOf = base.adding(days: 300).dayNumber
+        txns.append(LedgerTransaction(id: "big", accountID: "a", date: clock.noon(asOf - 3), amount: -4500, currency: "PHP",
+                                      refAmount: -4500, category: "Restaurant, fast-food", source: .manual))
+        let flagged = AnalyticsEngine.largeExpenses(txns, clock: clock, asOf: asOf)
+        XCTAssertEqual(flagged.map(\.transactionID), ["big"])
+        XCTAssertEqual(flagged[0].group, "Food & Drinks")
+    }
+}
