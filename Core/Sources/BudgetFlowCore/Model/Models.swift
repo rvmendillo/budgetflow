@@ -374,7 +374,7 @@ public struct LedgerSettings: Codable, Hashable, Sendable {
     public var lookbackDays: Int
     public var serverURL: String?
 
-    public init(referenceCurrency: String = "PHP", timeZoneID: String? = nil, forecastScope: ForecastScope = .everyday,
+    public init(referenceCurrency: String = "PHP", timeZoneID: String? = nil, forecastScope: ForecastScope = .netWorth,
                 forecastHorizonDays: Int = 90, lookbackDays: Int = 365, serverURL: String? = nil) {
         self.referenceCurrency = referenceCurrency
         self.timeZoneID = timeZoneID

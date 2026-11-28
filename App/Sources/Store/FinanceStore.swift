@@ -36,6 +36,7 @@ final class FinanceStore: ObservableObject {
     private var forecastTask: Task<Void, Never>?
     private var reportTask: Task<Void, Never>?
     private var importQueue: [URL] = []
+    private var sampleImportPending = false
 
     var currency: String { snapshot.settings.referenceCurrency }
     var clock: DayClock { DayClock(timeZone: snapshot.settings.timeZone) }
@@ -154,6 +155,10 @@ final class FinanceStore: ObservableObject {
         }
         var snap = snapshot
         let outcome = ImportPipeline.commit(pending.file, result: result, into: &snap)
+        if sampleImportPending && pending.file.originalFileName == SampleWallet.fileName {
+            SampleWallet.applySampleOpeningBalances(&snap)
+        }
+        sampleImportPending = false
         snapshot = snap
         persist()
         exportVisibleCopy(pending.file)
@@ -167,6 +172,7 @@ final class FinanceStore: ObservableObject {
 
     func cancelImport() {
         guard let pending = pendingImport else { return }
+        if pending.file.originalFileName == SampleWallet.fileName { sampleImportPending = false }
         if !snapshot.imports.contains(where: { $0.storedFileName == pending.file.storedFileName }) {
             try? archive?.delete(storedFileName: pending.file.storedFileName)
         }
@@ -215,6 +221,7 @@ final class FinanceStore: ObservableObject {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(SampleWallet.fileName)
         do {
             try Data(csv.utf8).write(to: url, options: .atomic)
+            sampleImportPending = true
             beginImport(from: url, cleanUpSource: true)
         } catch {
             banner = Banner(kind: .error, message: error.localizedDescription)

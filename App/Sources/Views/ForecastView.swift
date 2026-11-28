@@ -162,7 +162,7 @@ struct ForecastChartCard: View {
                 }
                 ForEach(history) { h in
                     LineMark(x: .value("Day", h.day.chartDate), y: .value("Balance", h.balance), series: .value("Series", "Recorded"))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.gray)
                 }
                 ForEach(points) { p in
                     LineMark(x: .value("Day", p.day.chartDate), y: .value("Balance", p.center), series: .value("Series", "Forecast"))
@@ -255,21 +255,21 @@ struct SavingsProjectionCard: View {
     let forecast: ForecastResult
 
     var body: some View {
-        let history = (store.report?.savingsRate.suffix(90) ?? []).filter { $0.rolling30 != nil }
-        let future = forecast.savingsRate.filter { $0.rolling30 != nil }
+        let history = (store.report?.savingsRate.suffix(90) ?? []).filter { $0.smoothed30 != nil }
+        let future = forecast.savingsRate.filter { $0.smoothed30 != nil }
         BFCard {
             SectionTitle(title: "Savings rate ahead", systemImage: "leaf.arrow.triangle.circlepath")
             Chart {
                 ForEach(history) { p in
-                    LineMark(x: .value("Day", p.day.chartDate), y: .value("Rate", max(-1, min(1, p.rolling30 ?? 0))), series: .value("S", "Recorded"))
-                        .foregroundStyle(.secondary)
+                    LineMark(x: .value("Day", p.day.chartDate), y: .value("Rate", max(-1, min(1, p.smoothed30 ?? 0))), series: .value("S", "Recorded"))
+                        .foregroundStyle(Color.gray)
                 }
                 ForEach(future) { p in
-                    LineMark(x: .value("Day", p.day.chartDate), y: .value("Rate", max(-1, min(1, p.rolling30 ?? 0))), series: .value("S", "Expected"))
+                    LineMark(x: .value("Day", p.day.chartDate), y: .value("Rate", max(-1, min(1, p.smoothed30 ?? 0))), series: .value("S", "Expected"))
                         .foregroundStyle(Brand.teal)
                         .lineStyle(StrokeStyle(lineWidth: 2, dash: [5, 3]))
                 }
-                RuleMark(y: .value("Zero", 0)).foregroundStyle(.secondary.opacity(0.3))
+                RuleMark(y: .value("Zero", 0)).foregroundStyle(Color.gray.opacity(0.3))
             }
             .chartYAxis { AxisMarks(format: Fmt.percentAxis) }
             .frame(height: 150)
@@ -280,7 +280,7 @@ struct SavingsProjectionCard: View {
             if let p10 = forecast.monteCarlo.savingsRateP10, let p50 = forecast.monteCarlo.savingsRateP50, let p90 = forecast.monteCarlo.savingsRateP90 {
                 LabeledContent("Savings rate over horizon", value: "\(Fmt.percent(p50)) (\(Fmt.percent(p10)) – \(Fmt.percent(p90)))")
             }
-            Text("Each future day's rate uses the trailing 30 days, mixing recorded days with expected income (paydays, interest) and spending.")
+            Text("Each future day's rate uses the last 30 days of spending against pay spread over its month, mixing recorded days with expected income (paydays, interest) and spending.")
                 .font(.caption2).foregroundStyle(.secondary)
         }
         .font(.subheadline)

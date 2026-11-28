@@ -170,17 +170,18 @@ struct MonthCard: View {
                 Text(String(format: "Spending %+.1f%% versus the previous 30 days", change * 100))
                     .font(.footnote).foregroundStyle(change > 0 ? Brand.expense : Brand.income)
             }
-            let recent = report.savingsRate.suffix(90).filter { $0.rolling30 != nil }
+            let recent = report.savingsRate.suffix(90).filter { $0.smoothed30 != nil }
             if recent.count > 5 {
                 Chart(recent) { p in
-                    LineMark(x: .value("Day", p.day.chartDate), y: .value("Rate", p.rolling30 ?? 0))
+                    LineMark(x: .value("Day", p.day.chartDate), y: .value("Rate", max(-1, min(1, p.smoothed30 ?? 0))))
                         .interpolationMethod(.catmullRom)
                         .foregroundStyle(Brand.teal)
+                    RuleMark(y: .value("Zero", 0)).foregroundStyle(Color.gray.opacity(0.3))
                 }
                 .chartYAxis { AxisMarks(format: Fmt.percentAxis) }
                 .chartXAxis(.hidden)
                 .frame(height: 70)
-                Text("Rolling 30-day savings rate, recalculated every day").font(.caption2).foregroundStyle(.secondary)
+                Text("Savings rate recalculated every day (last 30 days of spending vs. pay spread over its month)").font(.caption2).foregroundStyle(.secondary)
             }
         }
     }

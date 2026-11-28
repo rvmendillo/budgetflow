@@ -40,6 +40,10 @@ public struct SavingsRatePoint: Identifiable, Hashable, Sendable {
     public var rolling90: Double?
     /// Exponentially weighted (half-life 30 days) income and expense → rate.
     public var ewma: Double?
+    /// Pay-smoothed daily rate: every income is spread evenly over the 30 days after it arrives, then compared with
+    /// the last 30 days of spending. A plain 30-day window holds one, two or three paydays depending on the
+    /// calendar; this one does not jump on that.
+    public var smoothed30: Double?
 }
 
 public struct LargeExpense: Identifiable, Hashable, Sendable {
@@ -215,6 +219,8 @@ public enum AnalyticsEngine {
             let exp = prefixExpense[i + 1] - prefixExpense[i + 1 - w]
             return inc > 0 ? (inc - exp) / inc : nil
         }
+        let smoothedRates = paySmoothedRates(income: flows.income, expense: flows.expense)
+        func smoothed(_ i: Int) -> Double? { smoothedRates[i] }
         let alpha = 1 - pow(0.5, 1 / halfLife)
         var ei = 0.0, ee = 0.0
         var out: [SavingsRatePoint] = []
@@ -226,7 +232,27 @@ public enum AnalyticsEngine {
             }
             out.append(SavingsRatePoint(day: flows.firstDay + i, dailyNet: flows.income[i] - flows.expense[i],
                                         rolling7: window(i, 7), rolling30: window(i, 30), rolling90: window(i, 90),
-                                        ewma: ei > 1e-9 && i >= 29 ? (ei - ee) / ei : nil))
+                                        ewma: ei > 1e-9 && i >= 29 ? (ei - ee) / ei : nil, smoothed30: smoothed(i)))
+        }
+        return out
+    }
+
+    /// Pay-smoothed savings rate for each day (nil until 59 days of history exist).
+    /// accruedIncome(d) = Σₖ wₖ·income(d − k), wₖ = min(k + 1, 59 − k)/30 for k = 0…58 — i.e. each income counts
+    /// for the share of its following 30 days that falls inside the window [d − 29, d].
+    public static func paySmoothedRates(income: [Double], expense: [Double]) -> [Double?] {
+        let n = min(income.count, expense.count)
+        var out = [Double?](repeating: nil, count: n)
+        guard n >= 59 else { return out }
+        var prefixExpense = [0.0]
+        prefixExpense.reserveCapacity(n + 1)
+        for i in 0..<n { prefixExpense.append(prefixExpense[i] + expense[i]) }
+        let weights = (0...58).map { Double(min($0 + 1, 59 - $0)) / 30 }
+        for i in 58..<n {
+            var accrued = 0.0
+            for k in 0...58 { accrued += weights[k] * income[i - k] }
+            let spent = prefixExpense[i + 1] - prefixExpense[i + 1 - 30]
+            out[i] = accrued > 0 ? (accrued - spent) / accrued : nil
         }
         return out
     }

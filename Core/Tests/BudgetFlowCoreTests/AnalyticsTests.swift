@@ -55,6 +55,38 @@ final class AnalyticsTests: XCTestCase {
         // EWMA available after 30 days and moves toward the recent rate.
         XCTAssertNil(s[28].ewma)
         XCTAssertNotNil(s[39].ewma)
+        XCTAssertNil(s[39].smoothed30) // needs 59 days
+    }
+
+    func testPaySmoothedRateByHand() {
+        var f = DailyFlows(firstDay: 100, count: 70)
+        for i in 0..<70 { f.expense[i] = 10 }
+        f.income[10] = 3000
+        f.income[50] = 600
+        let s = AnalyticsEngine.paySmoothedRates(income: f.income, expense: f.expense)
+        XCTAssertNil(s[57])
+        // Day 60: income on day 10 is 50 days old → weight min(51, 9)/30; day 50 is 10 days old → weight 11/30.
+        let accrued = 3000.0 * 9 / 30 + 600.0 * 11 / 30
+        XCTAssertEqual(s[60]!, (accrued - 300) / accrued, accuracy: 1e-12)
+        // A single income spread over its following 30 days adds up to the full amount.
+        let weights = (0...58).map { Double(min($0 + 1, 59 - $0)) / 30 }
+        XCTAssertEqual(weights.reduce(0, +), 30, accuracy: 1e-12)
+    }
+
+    func testPaySmoothedRateDoesNotJumpWithPaydayTiming() {
+        // Semi-monthly pay on the 15th and the last day of each month, steady spending: 20% saved.
+        let first = CivilDate(year: 2025, month: 1, day: 1).dayNumber
+        var f = DailyFlows(firstDay: first, count: 365)
+        for i in 0..<365 {
+            let c = CivilDate(dayNumber: first + i)
+            f.expense[i] = 800
+            if c.day == 15 || c.day == CivilDate.daysInMonth(year: c.year, month: c.month) { f.income[i] = 365.0 * 800 / 24 / 0.8 }
+        }
+        let s = AnalyticsEngine.savingsRateSeries(f).dropFirst(120)
+        let raw = s.compactMap(\.rolling30), smooth = s.compactMap(\.smoothed30)
+        XCTAssertGreaterThan(raw.max()! - raw.min()!, 0.5, "raw 30-day windows swing with payday count")
+        XCTAssertLessThan(smooth.max()! - smooth.min()!, 0.08, "pay-smoothed rate stays near 20%")
+        XCTAssertEqual(Stats.mean(smooth), 0.2, accuracy: 0.02)
     }
 
     func testRecurringDetectionOnSyntheticLedger() throws {

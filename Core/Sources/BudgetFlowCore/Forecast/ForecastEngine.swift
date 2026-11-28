@@ -445,17 +445,28 @@ public enum ForecastEngine {
 
         // Savings-rate projection: rolling 30-day rate across the history/forecast boundary.
         var srPoints: [SavingsRateForecastPoint] = []
-        let histIncome = (0..<30).map { k -> Double in inputs.flows.index(of: origin - 29 + k).map { inputs.flows.income[$0] } ?? 0 }
-        let histExpense = (0..<30).map { k -> Double in inputs.flows.index(of: origin - 29 + k).map { inputs.flows.expense[$0] } ?? 0 }
-        var winInc = histIncome, winExp = histExpense
+        // Series that straddle history (last 58 days) and the forecast, so windows near today mix both.
+        var incomeSeries = (0..<58).map { k -> Double in inputs.flows.index(of: origin - 57 + k).map { inputs.flows.income[$0] } ?? 0 }
+        var expenseSeries = (0..<58).map { k -> Double in inputs.flows.index(of: origin - 57 + k).map { inputs.flows.expense[$0] } ?? 0 }
+        var futureExpense: [Double] = []
         for k in 0..<horizon {
-            winInc.removeFirst(); winExp.removeFirst()
             let e = expectedExpenseDaily[k] * (1 + s)
-            winInc.append(expectedIncomeDaily[k] + max(0, extraPerDay))
-            winExp.append(e + max(0, -extraPerDay))
-            let i = winInc.reduce(0, +), x = winExp.reduce(0, +)
-            srPoints.append(SavingsRateForecastPoint(day: origin + 1 + k, isForecast: true, rolling30: i > 0 ? (i - x) / i : nil,
-                                                     expectedIncome: expectedIncomeDaily[k], expectedExpense: e))
+            futureExpense.append(e)
+            incomeSeries.append(expectedIncomeDaily[k] + max(0, extraPerDay))
+            expenseSeries.append(e + max(0, -extraPerDay))
+        }
+        let smoothedFuture = AnalyticsEngine.paySmoothedRates(income: incomeSeries, expense: expenseSeries)
+        var prefixIncome = [0.0], prefixExpense = [0.0]
+        for i in incomeSeries.indices {
+            prefixIncome.append(prefixIncome[i] + incomeSeries[i])
+            prefixExpense.append(prefixExpense[i] + expenseSeries[i])
+        }
+        for k in 0..<horizon {
+            let i = 58 + k
+            let inc30 = prefixIncome[i + 1] - prefixIncome[i - 29], exp30 = prefixExpense[i + 1] - prefixExpense[i - 29]
+            srPoints.append(SavingsRateForecastPoint(day: origin + 1 + k, isForecast: true, rolling30: inc30 > 0 ? (inc30 - exp30) / inc30 : nil,
+                                                     smoothed30: smoothedFuture[i],
+                                                     expectedIncome: expectedIncomeDaily[k], expectedExpense: futureExpense[k]))
         }
 
         if !interestProjections.isEmpty {

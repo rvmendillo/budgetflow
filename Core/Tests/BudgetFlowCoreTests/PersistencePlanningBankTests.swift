@@ -180,6 +180,20 @@ final class SampleWalletTests: XCTestCase {
         XCTAssertEqual(Set(m.newAccounts), ["Everyday Wallet", "Cash", "Savings Bank", "Rewards Card"])
         let clock = DayClock(timeZone: tz)
         XCTAssertEqual(clock.civil(for: r.lastDate!), last)
+        SampleWallet.applySampleOpeningBalances(&snap)
+        for a in snap.accounts where !a.kind.isLiability {
+            // The running balance never dips below zero once the sample opening balance is applied.
+            var running = a.openingBalance
+            var lowest = running
+            for t in snap.transactions.filter({ $0.accountID == a.id }).sorted(by: { $0.date < $1.date }) {
+                running += t.amount
+                lowest = min(lowest, running)
+            }
+            XCTAssertGreaterThanOrEqual(lowest, 0, a.name)
+            XCTAssertEqual(LedgerMerger.balances(snap)[a.id], running, a.name)
+        }
+        let report = AnalyticsEngine.report(snapshot: snap, scope: .netWorth, now: clock.noon(last.dayNumber))
+        XCTAssertGreaterThan(report.last30SavingsRate ?? -1, 0, "sample saves money")
         let f = try XCTUnwrap(ForecastEngine.run(snapshot: snap, request: ForecastRequest(scope: .netWorth, horizonDays: 90)))
         XCTAssertTrue(f.consensus.converged)
         XCTAssertGreaterThanOrEqual(f.streams.count, 3)
