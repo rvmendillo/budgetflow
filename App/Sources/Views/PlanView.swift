@@ -1,0 +1,268 @@
+import SwiftUI
+import BudgetFlowCore
+
+struct PlanView: View {
+    @EnvironmentObject private var store: FinanceStore
+    @State private var editingBudget: Budget?
+    @State private var editingGoal: SavingsGoal?
+    @State private var editingPlanned: PlannedPayment?
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(store.budgetStatuses()) { s in
+                    Button { editingBudget = s.budget } label: { BudgetRow(status: s) }.buttonStyle(.plain)
+                }
+                .onDelete { idx in
+                    let ids = idx.map { store.snapshot.budgets[$0].id }
+                    ids.forEach(store.deleteBudget)
+                }
+                Button { editingBudget = Budget(name: "", limit: 0) } label: { Label("Add budget", systemImage: "plus") }
+            } header: {
+                Text("Budgets")
+            } footer: {
+                let suggestions = PlanningEngine.suggestedBudgets(snapshot: store.snapshot, today: store.clock.today()).prefix(3)
+                if !suggestions.isEmpty {
+                    Text("Typical month (median of the last 6): " + suggestions.map { "\($0.group) \(Fmt.money($0.monthly, code: store.currency))" }.joined(separator: " · "))
+                }
+            }
+            Section("Savings goals") {
+                ForEach(store.snapshot.goals) { g in
+                    Button { editingGoal = g } label: { GoalRow(goal: g) }.buttonStyle(.plain)
+                }
+                .onDelete { idx in idx.map { store.snapshot.goals[$0].id }.forEach(store.deleteGoal) }
+                Button { editingGoal = SavingsGoal(name: "", target: 0) } label: { Label("Add goal", systemImage: "plus") }
+            }
+            Section {
+                ForEach(store.snapshot.plannedPayments) { p in
+                    Button { editingPlanned = p } label: {
+                        HStack {
+                            VStack(alignment: .leading) {
+                                Text(p.name).font(.subheadline)
+                                Text("\(p.recurrence.title) from \(p.start.iso)").font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Text(Fmt.signedMoney(p.amount.doubleValue, code: store.currency))
+                                .foregroundStyle(p.amount > 0 ? Brand.income : Brand.expense)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+                .onDelete { idx in idx.map { store.snapshot.plannedPayments[$0].id }.forEach(store.deletePlanned) }
+                Button {
+                    editingPlanned = PlannedPayment(name: "", amount: 0, start: store.clock.civil(for: Date()).adding(days: 1))
+                } label: { Label("Add planned payment", systemImage: "plus") }
+            } header: {
+                Text("Planned payments")
+            } footer: {
+                Text("Known future bills or income. The forecast schedules them on their exact dates and replaces any matching detected recurring flow.")
+            }
+        }
+        .navigationTitle("Plan")
+        .sheet(item: $editingBudget) { b in BudgetEditor(budget: b) }
+        .sheet(item: $editingGoal) { g in GoalEditor(goal: g) }
+        .sheet(item: $editingPlanned) { p in PlannedEditor(payment: p) }
+    }
+}
+
+struct BudgetRow: View {
+    @EnvironmentObject private var store: FinanceStore
+    let status: BudgetStatus
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(status.budget.name).font(.subheadline.weight(.medium))
+                Spacer()
+                Text("\(Fmt.money(status.spent, code: store.currency)) / \(Fmt.money(status.limit, code: store.currency))").font(.subheadline)
+            }
+            ProgressView(value: min(1, status.usage)).tint(status.projectedUsage > 1 ? Brand.expense : Brand.teal)
+            HStack {
+                Text("Day \(status.elapsedDays) of \(status.totalDays)")
+                Spacer()
+                Text("Projected \(Fmt.money(status.projected, code: store.currency))")
+                    .foregroundStyle(status.projectedUsage > 1 ? Brand.expense : .secondary)
+            }
+            .font(.caption).foregroundStyle(.secondary)
+            if let allowance = status.dailyAllowance {
+                Text("You can spend \(Fmt.money(allowance, code: store.currency)) a day for the rest of the period.").font(.caption2).foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+struct GoalRow: View {
+    @EnvironmentObject private var store: FinanceStore
+    let goal: SavingsGoal
+
+    var body: some View {
+        let projection = store.forecast?.goals.first { $0.goalID == goal.id }
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(goal.name).font(.subheadline.weight(.medium))
+                Spacer()
+                Text(Fmt.money(goal.target.doubleValue, code: store.currency))
+            }
+            if let p = projection {
+                ProgressView(value: max(0, min(1, p.current / max(1, p.target)))).tint(Brand.teal)
+                Text(p.expectedDay.map { $0 <= (store.forecast?.origin ?? 0) ? "Reached" : "Expected \(Fmt.day($0))" } ?? "Not reached within the forecast horizon")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+struct BudgetEditor: View {
+    @EnvironmentObject private var store: FinanceStore
+    @Environment(\.dismiss) private var dismiss
+    @State var budget: Budget
+    @State private var limitText = ""
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField("Name", text: $budget.name)
+                TextField("Limit", text: $limitText).keyboardType(.decimalPad)
+                Picker("Period", selection: $budget.period) {
+                    ForEach(BudgetPeriod.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                if budget.period == .monthly {
+                    Stepper("Cycle starts on day \(budget.cycleStartDay)", value: $budget.cycleStartDay, in: 1...28)
+                }
+                Section("Categories (none = all spending)") {
+                    ForEach(CategoryTaxonomy.groups.map(\.group).filter { $0 != CategoryTaxonomy.incomeGroup && $0 != CategoryTaxonomy.transferGroup }, id: \.self) { g in
+                        Toggle(g, isOn: Binding(get: { budget.categories.contains(g) }, set: { on in
+                            if on { budget.categories.append(g) } else { budget.categories.removeAll { $0 == g } }
+                        }))
+                    }
+                }
+            }
+            .navigationTitle(budget.name.isEmpty ? "New budget" : budget.name)
+            .navigationBarTitleDisplayMode(.inline)
+            .onAppear { if budget.limit > 0 { limitText = NSDecimalNumber(decimal: budget.limit).stringValue } }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        budget.limit = ValueParsers.parseDecimal(limitText)?.magnitudeValue ?? 0
+                        if budget.name.isEmpty { budget.name = budget.categories.first ?? "All spending" }
+                        store.upsertBudget(budget)
+                        dismiss()
+                    }
+                    .disabled((ValueParsers.parseDecimal(limitText) ?? 0) <= 0)
+                }
+            }
+        }
+    }
+}
+
+struct GoalEditor: View {
+    @EnvironmentObject private var store: FinanceStore
+    @Environment(\.dismiss) private var dismiss
+    @State var goal: SavingsGoal
+    @State private var targetText = ""
+    @State private var hasDate = false
+    @State private var date = Date().addingTimeInterval(86_400 * 180)
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField("Name", text: $goal.name)
+                TextField("Target amount", text: $targetText).keyboardType(.decimalPad)
+                Toggle("Target date", isOn: $hasDate)
+                if hasDate { DatePicker("By", selection: $date, displayedComponents: .date) }
+                Section("Counts toward the goal (none = forecast accounts)") {
+                    ForEach(store.snapshot.accounts.filter { !$0.isArchived }) { a in
+                        Toggle(a.name, isOn: Binding(get: { goal.accountIDs.contains(a.id) }, set: { on in
+                            if on { goal.accountIDs.append(a.id) } else { goal.accountIDs.removeAll { $0 == a.id } }
+                        }))
+                    }
+                }
+            }
+            .navigationTitle(goal.name.isEmpty ? "New goal" : goal.name)
+            .navigationBarTitleDisplayMode(.inline)
+            .onAppear {
+                if goal.target > 0 { targetText = NSDecimalNumber(decimal: goal.target).stringValue }
+                if let d = goal.targetDate { hasDate = true; date = store.clock.noon(d.dayNumber) }
+            }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        goal.target = ValueParsers.parseDecimal(targetText)?.magnitudeValue ?? 0
+                        goal.targetDate = hasDate ? store.clock.civil(for: date) : nil
+                        if goal.name.isEmpty { goal.name = "Savings goal" }
+                        store.upsertGoal(goal)
+                        dismiss()
+                    }
+                    .disabled((ValueParsers.parseDecimal(targetText) ?? 0) <= 0)
+                }
+            }
+        }
+    }
+}
+
+struct PlannedEditor: View {
+    @EnvironmentObject private var store: FinanceStore
+    @Environment(\.dismiss) private var dismiss
+    @State var payment: PlannedPayment
+    @State private var amountText = ""
+    @State private var isIncome = false
+    @State private var start = Date()
+    @State private var recurrenceTag = 2
+    @State private var interval = 1
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField("Name", text: $payment.name)
+                Picker("Type", selection: $isIncome) { Text("Bill / expense").tag(false); Text("Income").tag(true) }
+                    .pickerStyle(.segmented)
+                TextField("Amount", text: $amountText).keyboardType(.decimalPad)
+                Picker("Category", selection: $payment.category) {
+                    ForEach(CategoryCatalog.all, id: \.self) { Text($0).tag($0) }
+                }
+                DatePicker("First date", selection: $start, displayedComponents: .date)
+                Picker("Repeats", selection: $recurrenceTag) {
+                    Text("Once").tag(0); Text("Weekly").tag(1); Text("Monthly").tag(2); Text("Yearly").tag(3)
+                }
+                if recurrenceTag == 1 || recurrenceTag == 2 {
+                    Stepper("Every \(interval) \(recurrenceTag == 1 ? "week(s)" : "month(s)")", value: $interval, in: 1...12)
+                }
+                Toggle("Active", isOn: $payment.isActive)
+            }
+            .navigationTitle(payment.name.isEmpty ? "Planned payment" : payment.name)
+            .navigationBarTitleDisplayMode(.inline)
+            .onAppear {
+                if payment.amount != 0 { amountText = NSDecimalNumber(decimal: payment.amount.magnitudeValue).stringValue; isIncome = payment.amount > 0 }
+                start = store.clock.noon(payment.start.dayNumber)
+                switch payment.recurrence {
+                case .once: recurrenceTag = 0
+                case .weekly(let n): recurrenceTag = 1; interval = n
+                case .monthly(let n): recurrenceTag = 2; interval = n
+                case .yearly: recurrenceTag = 3
+                }
+            }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        let v = ValueParsers.parseDecimal(amountText)?.magnitudeValue ?? 0
+                        payment.amount = isIncome ? v : -v
+                        payment.start = store.clock.civil(for: start)
+                        switch recurrenceTag {
+                        case 0: payment.recurrence = .once
+                        case 1: payment.recurrence = .weekly(interval: interval)
+                        case 3: payment.recurrence = .yearly
+                        default: payment.recurrence = .monthly(interval: interval)
+                        }
+                        if payment.name.isEmpty { payment.name = payment.category }
+                        store.upsertPlanned(payment)
+                        dismiss()
+                    }
+                    .disabled((ValueParsers.parseDecimal(amountText) ?? 0) == 0)
+                }
+            }
+        }
+    }
+}

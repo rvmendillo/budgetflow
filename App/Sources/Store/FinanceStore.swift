@@ -1,0 +1,377 @@
+import Foundation
+import SwiftUI
+import BudgetFlowCore
+
+/// A file that has been copied into BudgetFlow and parsed, waiting for the user to confirm the import.
+struct PendingImport: Identifiable, Sendable {
+    let id = UUID()
+    let file: StoredImportFile
+    let result: WalletImportResult
+    /// Original to remove from the drop folder / Inbox once handled.
+    let sourceToCleanUp: URL?
+}
+
+struct Banner: Identifiable, Equatable {
+    enum Kind { case success, info, error }
+    let id = UUID()
+    let kind: Kind
+    let message: String
+}
+
+@MainActor
+final class FinanceStore: ObservableObject {
+    @Published private(set) var snapshot: LedgerSnapshot
+    @Published private(set) var report: InsightReport?
+    @Published private(set) var forecast: ForecastResult?
+    @Published private(set) var forecastRunning = false
+    @Published var scenario = ForecastScenario() { didSet { scheduleForecast() } }
+    @Published var horizonDays: Int { didSet { snapshot.settings.forecastHorizonDays = horizonDays; persist(); scheduleForecast() } }
+    @Published var banner: Banner?
+    @Published var pendingImport: PendingImport?
+    @Published private(set) var busyMessage: String?
+    @Published private(set) var loadError: String?
+
+    let archive: ImportArchive?
+    private let persistence: SnapshotStore?
+    private var forecastTask: Task<Void, Never>?
+    private var reportTask: Task<Void, Never>?
+    private var importQueue: [URL] = []
+
+    var currency: String { snapshot.settings.referenceCurrency }
+    var clock: DayClock { DayClock(timeZone: snapshot.settings.timeZone) }
+    var hasData: Bool { !snapshot.transactions.isEmpty }
+
+    init(directory: URL? = nil) {
+        let base = directory ?? FileAccess.applicationSupportDirectory
+        var loaded = LedgerSnapshot()
+        var failure: String?
+        let persistence = try? SnapshotStore(directory: base)
+        if let persistence {
+            do { loaded = try persistence.load() } catch { failure = error.localizedDescription }
+        }
+        self.persistence = persistence
+        self.archive = try? ImportArchive(directory: base.appendingPathComponent("Imports", isDirectory: true))
+        self.snapshot = loaded
+        self.horizonDays = loaded.settings.forecastHorizonDays
+        self.loadError = failure
+        recompute()
+    }
+
+    // MARK: - Persistence & recomputation
+
+    private func persist() {
+        do { try persistence?.save(snapshot) } catch {
+            banner = Banner(kind: .error, message: "Could not save your ledger: \(error.localizedDescription)")
+        }
+    }
+
+    func mutate(_ change: (inout LedgerSnapshot) -> Void) {
+        change(&snapshot)
+        persist()
+        recompute()
+    }
+
+    func recompute() {
+        reportTask?.cancel()
+        let snap = snapshot
+        reportTask = Task { [weak self] in
+            let report = await Task.detached(priority: .userInitiated) { AnalyticsEngine.report(snapshot: snap) }.value
+            guard !Task.isCancelled else { return }
+            self?.report = report
+        }
+        scheduleForecast()
+    }
+
+    func scheduleForecast() {
+        forecastTask?.cancel()
+        guard hasData else { forecast = nil; return }
+        let snap = snapshot
+        let request = ForecastRequest(scope: snap.settings.forecastScope, horizonDays: horizonDays, lookbackDays: snap.settings.lookbackDays,
+                                      scenario: scenario)
+        forecastRunning = true
+        forecastTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 250_000_000) // debounce slider drags
+            guard !Task.isCancelled else { return }
+            let result = await Task.detached(priority: .userInitiated) { ForecastEngine.run(snapshot: snap, request: request) }.value
+            guard !Task.isCancelled else { return }
+            self?.forecast = result
+            self?.forecastRunning = false
+        }
+    }
+
+    var balances: [String: Double] { LedgerMerger.referenceBalances(snapshot) }
+    var nativeBalances: [String: Decimal] { LedgerMerger.balances(snapshot) }
+
+    // MARK: - Import
+
+    /// Entry point for every external file: picker copies, "Open in"/"Copy to" URLs, AirDrop and drop-folder files.
+    func beginImport(from url: URL, cleanUpSource: Bool = false) {
+        guard pendingImport == nil, busyMessage == nil else {
+            if !importQueue.contains(url) { importQueue.append(url) }
+            return
+        }
+        guard let archive else { banner = Banner(kind: .error, message: "Import storage is unavailable."); return }
+        busyMessage = "Copying and reading…"
+        let options = WalletImportOptions(timeZone: snapshot.settings.timeZone,
+                                          referenceCurrency: snapshot.transactions.isEmpty ? nil : snapshot.settings.referenceCurrency,
+                                          defaultCurrency: snapshot.settings.referenceCurrency)
+        Task {
+            let outcome: Result<PendingImport, Error> = await Task.detached(priority: .userInitiated) {
+                do {
+                    let data = try FileAccess.readData(at: url)
+                    let stored = try archive.store(data: data, originalFileName: url.lastPathComponent)
+                    do {
+                        let result = try ImportPipeline.preview(stored, options: options)
+                        return .success(PendingImport(file: stored, result: result, sourceToCleanUp: cleanUpSource ? url : nil))
+                    } catch {
+                        try? archive.delete(storedFileName: stored.storedFileName)
+                        throw error
+                    }
+                } catch {
+                    return .failure(error)
+                }
+            }.value
+            busyMessage = nil
+            switch outcome {
+            case .success(let pending):
+                pendingImport = pending
+            case .failure(let error):
+                if cleanUpSource { removeSource(url) }
+                banner = Banner(kind: .error, message: "BudgetFlow could not read “\(url.lastPathComponent)”: \(error.localizedDescription)")
+                processQueue()
+            }
+        }
+    }
+
+    func confirmImport(fxRepair: FXRepairPolicy) {
+        guard let pending = pendingImport else { return }
+        var result = pending.result
+        if fxRepair == .useMedianRate, result.records.contains(where: \.fxWarning) {
+            var options = WalletImportOptions(timeZone: snapshot.settings.timeZone, defaultCurrency: snapshot.settings.referenceCurrency)
+            options.fxRepair = .useMedianRate
+            options.referenceCurrency = result.referenceCurrency
+            if let repaired = try? ImportPipeline.preview(pending.file, options: options) { result = repaired }
+        }
+        var snap = snapshot
+        let outcome = ImportPipeline.commit(pending.file, result: result, into: &snap)
+        snapshot = snap
+        persist()
+        exportVisibleCopy(pending.file)
+        if let src = pending.sourceToCleanUp { removeSource(src) }
+        pendingImport = nil
+        let r = outcome.receipt
+        banner = Banner(kind: .success, message: "Imported \(r.rowCount) rows: \(r.inserted) new, \(r.updated) updated, \(r.removed) removed, \(r.unchanged) unchanged. Local copy saved.")
+        recompute()
+        processQueue()
+    }
+
+    func cancelImport() {
+        guard let pending = pendingImport else { return }
+        if !snapshot.imports.contains(where: { $0.storedFileName == pending.file.storedFileName }) {
+            try? archive?.delete(storedFileName: pending.file.storedFileName)
+        }
+        if let src = pending.sourceToCleanUp { removeSource(src) }
+        pendingImport = nil
+        processQueue()
+    }
+
+    private func processQueue() {
+        guard !importQueue.isEmpty else { return }
+        let next = importQueue.removeFirst()
+        beginImport(from: next, cleanUpSource: FileAccess.isInsideSandbox(next))
+    }
+
+    private func removeSource(_ url: URL) {
+        if FileAccess.isInsideSandbox(url) { try? FileManager.default.removeItem(at: url) }
+    }
+
+    /// Mirrors the archived copy into Documents/Imported copies so it is visible in the Files app.
+    private func exportVisibleCopy(_ file: StoredImportFile) {
+        let dest = FileAccess.visibleCopiesFolder.appendingPathComponent(file.storedFileName)
+        if !FileManager.default.fileExists(atPath: dest.path) { try? file.data.write(to: dest, options: .atomic) }
+    }
+
+    /// Imports files dropped into "On My iPhone › BudgetFlow › Drop CSV here" or left in Inbox.
+    func scanDropFolder() {
+        for url in FileAccess.pendingDroppedFiles() where !importQueue.contains(url) {
+            if pendingImport == nil && busyMessage == nil { beginImport(from: url, cleanUpSource: true) } else { importQueue.append(url) }
+        }
+    }
+
+    func handleOpenURL(_ url: URL) {
+        if url.isFileURL {
+            beginImport(from: url, cleanUpSource: FileAccess.isInsideSandbox(url))
+        }
+        // budgetflow://bank-callback is consumed by the web authentication session.
+    }
+
+    func localCopyURL(for receipt: ImportReceipt) -> URL? {
+        guard let archive, archive.exists(receipt) else { return nil }
+        return archive.url(forStoredFileName: receipt.storedFileName)
+    }
+
+    func loadSampleData() {
+        let csv = SampleWallet.csv(endingOn: clock.civil(for: Date()), timeZone: snapshot.settings.timeZone)
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(SampleWallet.fileName)
+        do {
+            try Data(csv.utf8).write(to: url, options: .atomic)
+            beginImport(from: url, cleanUpSource: true)
+        } catch {
+            banner = Banner(kind: .error, message: error.localizedDescription)
+        }
+    }
+
+    // MARK: - Records & accounts
+
+    func addManualTransaction(accountID: String, date: Date, amount: Decimal, category: String, note: String) {
+        guard let account = snapshot.account(id: accountID) else { return }
+        let rate = LedgerMerger.referenceRate(for: account, transactions: snapshot.transactions, referenceCurrency: currency)
+        let t = LedgerTransaction(id: "man-" + UUID().uuidString, accountID: accountID, date: date, amount: amount, currency: account.currency,
+                                  refAmount: (amount * Decimal(rate)).rounded(scale: 2), category: category, note: note,
+                                  paymentType: "Manual", source: .manual)
+        mutate { s in
+            s.transactions.append(t)
+            s.transactions = TransferPairing.pair(s.transactions)
+            s.transactions.sort { $0.date > $1.date }
+        }
+    }
+
+    func updateTransaction(_ t: LedgerTransaction) {
+        mutate { s in
+            if let i = s.transactions.firstIndex(where: { $0.id == t.id }) { s.transactions[i] = t }
+            s.transactions = TransferPairing.pair(s.transactions)
+        }
+    }
+
+    func deleteTransactions(ids: Set<String>) {
+        mutate { s in s.transactions.removeAll { ids.contains($0.id) } }
+    }
+
+    func updateAccount(_ a: FinanceAccount) {
+        mutate { s in if let i = s.accounts.firstIndex(where: { $0.id == a.id }) { s.accounts[i] = a } }
+    }
+
+    func setBalance(accountID: String, balance: Decimal) {
+        mutate { s in
+            if let i = s.accounts.firstIndex(where: { $0.id == accountID }) {
+                s.accounts[i].reconciliation = Reconciliation(balance: balance, asOf: Date(), source: .manual)
+            }
+        }
+    }
+
+    func setScope(_ scope: ForecastScope) {
+        mutate { $0.settings.forecastScope = scope }
+    }
+
+    // MARK: - Plans
+
+    func upsertBudget(_ b: Budget) { mutate { s in if let i = s.budgets.firstIndex(where: { $0.id == b.id }) { s.budgets[i] = b } else { s.budgets.append(b) } } }
+    func deleteBudget(_ id: String) { mutate { $0.budgets.removeAll { $0.id == id } } }
+    func upsertGoal(_ g: SavingsGoal) { mutate { s in if let i = s.goals.firstIndex(where: { $0.id == g.id }) { s.goals[i] = g } else { s.goals.append(g) } } }
+    func deleteGoal(_ id: String) { mutate { $0.goals.removeAll { $0.id == id } } }
+    func upsertPlanned(_ p: PlannedPayment) { mutate { s in if let i = s.plannedPayments.firstIndex(where: { $0.id == p.id }) { s.plannedPayments[i] = p } else { s.plannedPayments.append(p) } } }
+    func deletePlanned(_ id: String) { mutate { $0.plannedPayments.removeAll { $0.id == id } } }
+
+    func budgetStatuses() -> [BudgetStatus] {
+        let today = clock.today()
+        return snapshot.budgets.map { PlanningEngine.budgetStatus($0, snapshot: snapshot, today: today) }
+    }
+
+    // MARK: - Settings & backup
+
+    func updateSettings(_ change: (inout LedgerSettings) -> Void) {
+        mutate { change(&$0.settings) }
+    }
+
+    func backupFileURL() throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("BudgetFlow-backup-\(clock.civil(for: Date()).iso).json")
+        try SnapshotStore.encode(snapshot).write(to: url, options: .atomic)
+        return url
+    }
+
+    func restoreBackup(from url: URL) {
+        do {
+            let data = try FileAccess.readData(at: url)
+            let restored = try SnapshotStore.decode(data)
+            snapshot = restored
+            horizonDays = restored.settings.forecastHorizonDays
+            persist()
+            recompute()
+            banner = Banner(kind: .success, message: "Restored \(restored.transactions.count) records from backup.")
+        } catch {
+            banner = Banner(kind: .error, message: "That file is not a BudgetFlow backup: \(error.localizedDescription)")
+        }
+    }
+
+    func resetAll() {
+        let settings = snapshot.settings
+        snapshot = LedgerSnapshot(settings: settings)
+        persist()
+        recompute()
+        banner = Banner(kind: .info, message: "All BudgetFlow data was removed from this device. Imported copies stay in Files › BudgetFlow.")
+    }
+
+    // MARK: - Bank connections
+
+    var serverURL: String {
+        get { snapshot.settings.serverURL ?? "" }
+    }
+
+    func saveServer(url: String, token: String?) {
+        updateSettings { $0.serverURL = url.trimmingCharacters(in: .whitespacesAndNewlines) }
+        if let token, !token.isEmpty { Keychain.set(token, for: BankClient.tokenAccount) }
+    }
+
+    func bankClient() throws -> BankClient {
+        try BankClient(baseURLString: snapshot.settings.serverURL, token: Keychain.get(BankClient.tokenAccount))
+    }
+
+    func applySync(_ response: SyncResponse, provider: String) -> BankMergeSummary {
+        var link = snapshot.bankLinks.first { $0.id == response.linkID }
+            ?? BankLink(id: response.linkID, provider: provider, institutionName: response.institutionName ?? provider, status: response.status, createdAt: Date())
+        var snap = snapshot
+        let summary = BankSyncMerger.merge(response, link: &link, into: &snap)
+        snapshot = snap
+        persist()
+        recompute()
+        return summary
+    }
+
+    func recordLinkError(linkID: String, message: String) {
+        mutate { s in
+            if let i = s.bankLinks.firstIndex(where: { $0.id == linkID }) { s.bankLinks[i].lastError = message }
+        }
+    }
+
+    func removeLink(_ linkID: String, deleteRecords: Bool) {
+        mutate { s in
+            s.bankLinks.removeAll { $0.id == linkID }
+            for i in s.accounts.indices where s.accounts[i].bankLinkID == linkID {
+                s.accounts[i].bankLinkID = nil
+                s.accounts[i].bankAccountID = nil
+            }
+            if deleteRecords { s.transactions.removeAll { $0.source == .bank && $0.importID == linkID } }
+        }
+    }
+
+    func remap(linkID: String, providerAccountID: String, to ledgerAccountID: String) {
+        mutate { s in
+            guard let li = s.bankLinks.firstIndex(where: { $0.id == linkID }) else { return }
+            let old = s.bankLinks[li].accountMap[providerAccountID]
+            s.bankLinks[li].accountMap[providerAccountID] = ledgerAccountID
+            if let old, old != ledgerAccountID {
+                for i in s.transactions.indices where s.transactions[i].accountID == old && s.transactions[i].source == .bank && s.transactions[i].importID == linkID {
+                    s.transactions[i].accountID = ledgerAccountID
+                }
+                if let ai = s.accounts.firstIndex(where: { $0.id == ledgerAccountID }) {
+                    s.accounts[ai].bankLinkID = linkID
+                    s.accounts[ai].bankAccountID = providerAccountID
+                }
+                // Drop the now-empty placeholder account created for this provider account.
+                if !s.transactions.contains(where: { $0.accountID == old }), let oi = s.accounts.firstIndex(where: { $0.id == old }), s.accounts[oi].bankLinkID == linkID {
+                    s.accounts.remove(at: oi)
+                }
+            }
+        }
+    }
+}

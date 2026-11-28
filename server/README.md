@@ -1,0 +1,52 @@
+# BudgetFlow companion server
+
+Real bank, card and e-wallet connections need an aggregator account (API keys) that must never ship inside
+an iOS app. This small server holds those keys, runs the provider's consent flow, stores provider tokens
+encrypted (AES-256-GCM), and hands BudgetFlow normalized accounts, balances and transactions.
+
+Zero dependencies — Node.js 20+.
+
+## Providers
+
+| Provider | Coverage | What you need |
+|---|---|---|
+| **Brankas Statement** | PH banks (BDO, BPI, Metrobank, UnionBank, PNB, RCBC, LANDBANK) and GCash | Brankas API key (`x-api-key`) |
+| **Finverse** | Banks, wallets and cards in PH, HK, SG, ID, MY, VN | Client ID + secret; register `PUBLIC_BASE_URL/v1/callback/finverse` as a redirect URI |
+| **Salt Edge** (AIS API v6) | Banks and cards in 50+ countries | App ID + Secret; an RSA private key once your client is Live |
+| **Demo** | Fake bank | Nothing — set `DEMO_PROVIDER=1` |
+
+Credentials and OTPs are entered on the provider's own pages (Brankas Tap, Finverse Link, Salt Edge Widget),
+never in BudgetFlow or on this server.
+
+## Run
+
+```sh
+cp .env.example .env          # fill in BUDGETFLOW_TOKEN, BUDGETFLOW_ENCRYPTION_KEY, PUBLIC_BASE_URL, provider keys
+npm start                     # or: docker build -t budgetflow-server . && docker run -p 8787:8787 -v bf-data:/data --env-file .env budgetflow-server
+npm test
+```
+
+`PUBLIC_BASE_URL` must be reachable from your phone's browser and, for production providers, be HTTPS
+(any reverse proxy or tunnel works). In BudgetFlow open **More → Bank & card connections**, enter the
+server URL and the token, then **Connect**.
+
+## API (used by the app)
+
+All `/v1` routes except callbacks need `Authorization: Bearer $BUDGETFLOW_TOKEN`.
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/v1/health` | Version and configured providers |
+| GET | `/v1/providers/:id/institutions` | Banks offered by a provider |
+| POST | `/v1/links` | `{provider, institutionID?, appRedirect: "budgetflow://bank-callback", fromDate?}` → `{linkID, authURL}` |
+| GET/DELETE | `/v1/links/:id` | Status / remove (revokes upstream where the API allows) |
+| POST | `/v1/links/:id/sync` | Normalized `{accounts, transactions}` (amounts are signed decimal strings; card debt is negative) |
+| POST | `/v1/links/:id/refresh` | New consent/retrieval URL (Brankas statements are one-time retrievals) |
+| GET/POST | `/v1/callback/:provider` | Provider redirect target → returns the browser to `budgetflow://bank-callback` |
+
+## Notes
+
+- Brankas Statement retrieves a statement once per consent; use **Reconnect** in the app for newer data.
+- Finverse does not document the sign of `amount.value`; BudgetFlow uses `transaction_type` when present and
+  otherwise treats negative values as money out. If your institution reports the opposite, set `FINVERSE_FLIP_SIGN=1`.
+- Back up `DATA_DIR` together with `BUDGETFLOW_ENCRYPTION_KEY`; without the key the stored tokens cannot be read.

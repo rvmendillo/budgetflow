@@ -1,0 +1,15 @@
+{
+  "name": "budgetflow-server",
+  "version": "1.0.0",
+  "description": "BudgetFlow companion server: keeps bank-aggregator credentials off the phone and normalizes Brankas, Finverse and Salt Edge data for the iOS app.",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test test/*.test.js"
+  },
+  "license": "UNLICENSED"
+}

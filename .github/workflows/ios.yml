@@ -1,0 +1,98 @@
+name: BudgetFlow CI
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: |
+          xcodebuild -version
+          swift --version
+          node --version
+
+      - name: Core tests (BudgetFlowCore)
+        run: swift test --package-path Core
+
+      - name: Companion server tests
+        run: cd server && node --test test/*.test.js
+
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Pick an iPhone simulator
+        id: sim
+        run: |
+          xcrun simctl list devices available -j > devices.json
+          UDID=$(python3 - <<'PY'
+          import json, re
+          d = json.load(open("devices.json"))["devices"]
+          best = None
+          for runtime, devs in d.items():
+              m = re.search(r"iOS-(\d+)-(\d+)", runtime)
+              if not m:
+                  continue
+              ver = (int(m.group(1)), int(m.group(2)))
+              for dev in devs:
+                  if dev.get("isAvailable") and dev["name"].startswith("iPhone") and "SE" not in dev["name"]:
+                      key = (ver, dev["name"])
+                      if best is None or key > best[0]:
+                          best = (key, dev["udid"])
+          print(best[1])
+          PY
+          )
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+          xcrun simctl list devices | grep "$UDID"
+
+      - name: UI tests on simulator
+        run: |
+          set -o pipefail
+          xcodebuild test -project BudgetFlow.xcodeproj -scheme BudgetFlow \
+            -destination "id=${{ steps.sim.outputs.udid }}" \
+            -resultBundlePath build/UITests.xcresult | tail -n 200
+
+      - name: Export UI test screenshots
+        if: always()
+        run: |
+          mkdir -p build/screenshots
+          xcrun xcresulttool export attachments --path build/UITests.xcresult --output-path build/screenshots || true
+          ls -la build/screenshots || true
+
+      - name: Build unsigned IPA
+        run: |
+          set -o pipefail
+          xcodebuild -project BudgetFlow.xcodeproj -scheme BudgetFlow -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build/dd \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tail -n 50
+          rm -rf build/Payload && mkdir -p build/Payload
+          cp -R build/dd/Build/Products/Release-iphoneos/BudgetFlow.app build/Payload/
+          (cd build && zip -qry BudgetFlow.ipa Payload)
+          plutil -p build/Payload/BudgetFlow.app/Info.plist | head -40
+          ls -la build/Payload/BudgetFlow.app
+          shasum -a 256 build/BudgetFlow.ipa
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: BudgetFlow-ipa
+          path: build/BudgetFlow.ipa
+          if-no-files-found: error
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-screenshots
+          path: build/screenshots
+          if-no-files-found: ignore

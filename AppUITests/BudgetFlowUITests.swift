@@ -1,0 +1,58 @@
+import XCTest
+
+/// Drives the real app on a simulator: imports the bundled sample Wallet export through the normal
+/// copy → parse → preview → merge pipeline, then visits every main screen and saves screenshots.
+final class BudgetFlowUITests: XCTestCase {
+    override func setUp() {
+        continueAfterFailure = false
+    }
+
+    private func snap(_ app: XCUIApplication, _ name: String) {
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
+    func testImportSampleAndVisitScreens() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTesting", "-sampleData"]
+        app.launch()
+
+        let confirm = app.buttons["confirmImport"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 60), "import preview should appear for the sample file")
+        XCTAssertTrue(app.staticTexts["Local copy ready"].exists)
+        snap(app, "01-import-preview")
+        confirm.tap()
+
+        XCTAssertTrue(app.staticTexts["netWorth"].waitForExistence(timeout: 30))
+        snap(app, "02-home")
+
+        app.tabBars.buttons["Records"].tap()
+        XCTAssertTrue(app.navigationBars["Records"].waitForExistence(timeout: 10))
+        snap(app, "03-records")
+
+        app.tabBars.buttons["Insights"].tap()
+        XCTAssertTrue(app.staticTexts["Where your money flows"].waitForExistence(timeout: 20))
+        snap(app, "04-insights")
+
+        app.tabBars.buttons["Forecast"].tap()
+        XCTAssertTrue(app.staticTexts["forecastCenter"].waitForExistence(timeout: 120), "forecast should finish")
+        snap(app, "05-forecast")
+
+        let calc = app.buttons["calculationLink"]
+        var swipes = 0
+        while !calc.isHittable && swipes < 8 { app.swipeUp(); swipes += 1 }
+        XCTAssertTrue(calc.waitForExistence(timeout: 10))
+        calc.tap()
+        XCTAssertTrue(app.navigationBars["Calculation"].waitForExistence(timeout: 10))
+        snap(app, "06-calculation")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+
+        app.tabBars.buttons["More"].tap()
+        app.buttons["moreImport"].tap()
+        XCTAssertTrue(app.staticTexts["BudgetFlow-sample-wallet-export.csv"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Share local copy"].exists)
+        snap(app, "07-import-history")
+    }
+}

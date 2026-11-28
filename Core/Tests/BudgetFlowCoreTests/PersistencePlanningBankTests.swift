@@ -164,3 +164,25 @@ final class BankSyncTests: XCTestCase {
         XCTAssertNil(r.warnings)
     }
 }
+
+final class SampleWalletTests: XCTestCase {
+    func testSampleImportsAndForecasts() throws {
+        let tz = TimeZone(identifier: "Asia/Manila")!
+        let last = CivilDate(year: 2026, month: 11, day: 27)
+        let csv = SampleWallet.csv(endingOn: last, timeZone: tz)
+        XCTAssertEqual(csv, SampleWallet.csv(endingOn: last, timeZone: tz), "deterministic")
+        let r = try WalletCSVImporter.importText(csv, options: WalletImportOptions(timeZone: tz))
+        XCTAssertEqual(r.skipped.count, 0)
+        XCTAssertGreaterThan(r.records.count, 700)
+        var snap = LedgerSnapshot()
+        snap.settings.timeZoneID = "Asia/Manila"
+        let m = LedgerMerger.mergeImport(r, into: &snap, importID: "sample")
+        XCTAssertEqual(Set(m.newAccounts), ["Everyday Wallet", "Cash", "Savings Bank", "Rewards Card"])
+        let clock = DayClock(timeZone: tz)
+        XCTAssertEqual(clock.civil(for: r.lastDate!), last)
+        let f = try XCTUnwrap(ForecastEngine.run(snapshot: snap, request: ForecastRequest(scope: .netWorth, horizonDays: 90)))
+        XCTAssertTrue(f.consensus.converged)
+        XCTAssertGreaterThanOrEqual(f.streams.count, 3)
+        XCTAssertTrue(f.streams.contains { $0.category == "Rent" })
+    }
+}

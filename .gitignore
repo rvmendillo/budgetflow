@@ -16,8 +16,8 @@ server/data/
 server/.env
 
 # Private financial data: never commit real exports.
-# Put your own Wallet export in Tests/Fixtures/private/ to run the private-data tests locally.
-Tests/Fixtures/private/
+# Put your own Wallet export in Core/Tests/Fixtures/private/ to run the private-data tests locally.
+Core/Tests/Fixtures/private/
 *.private.csv
 wallet_records*.csv
 
