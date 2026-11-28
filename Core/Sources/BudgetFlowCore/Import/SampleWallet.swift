@@ -71,8 +71,8 @@ public enum SampleWallet {
             let card = CivilDate(year: m.year, month: m.month, day: 25)
             if card >= first && card <= lastDay {
                 let t = at(card, 21, 0)
-                add("Everyday Wallet", "Transfer, withdraw", -6000, t, transfer: true)
-                add("Rewards Card", "Transfer, withdraw", 6000, t, transfer: true)
+                add("Everyday Wallet", "Transfer, withdraw", -4000, t, transfer: true)
+                add("Rewards Card", "Transfer, withdraw", 4000, t, transfer: true)
             }
             m = m.adding(months: 1)
         }

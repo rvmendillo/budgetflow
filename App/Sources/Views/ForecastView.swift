@@ -255,17 +255,17 @@ struct SavingsProjectionCard: View {
     let forecast: ForecastResult
 
     var body: some View {
-        let history = (store.report?.savingsRate.suffix(90) ?? []).filter { $0.smoothed30 != nil }
-        let future = forecast.savingsRate.filter { $0.smoothed30 != nil }
+        let history = (store.report?.savingsRate.suffix(90) ?? []).filter { $0.rolling30 != nil }
+        let future = forecast.savingsRate.filter { $0.rolling30 != nil }
         BFCard {
             SectionTitle(title: "Savings rate ahead", systemImage: "leaf.arrow.triangle.circlepath")
             Chart {
                 ForEach(history) { p in
-                    LineMark(x: .value("Day", p.day.chartDate), y: .value("Rate", max(-1, min(1, p.smoothed30 ?? 0))), series: .value("S", "Recorded"))
+                    LineMark(x: .value("Day", p.day.chartDate), y: .value("Rate", max(-1, min(1, p.rolling30 ?? 0))), series: .value("S", "Recorded"))
                         .foregroundStyle(Color.gray)
                 }
                 ForEach(future) { p in
-                    LineMark(x: .value("Day", p.day.chartDate), y: .value("Rate", max(-1, min(1, p.smoothed30 ?? 0))), series: .value("S", "Expected"))
+                    LineMark(x: .value("Day", p.day.chartDate), y: .value("Rate", max(-1, min(1, p.rolling30 ?? 0))), series: .value("S", "Expected"))
                         .foregroundStyle(Brand.teal)
                         .lineStyle(StrokeStyle(lineWidth: 2, dash: [5, 3]))
                 }

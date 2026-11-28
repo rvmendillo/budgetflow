@@ -75,8 +75,8 @@ struct SavingsRateCard: View {
         BFCard {
             SectionTitle(title: "Savings rate, day by day", systemImage: "leaf")
             Chart {
-                ForEach(points.filter { $0.smoothed30 != nil }) { p in
-                    LineMark(x: .value("Day", p.day.chartDate), y: .value("Rate", clamp(p.smoothed30)), series: .value("Window", "30-day"))
+                ForEach(points.filter { $0.rolling30 != nil }) { p in
+                    LineMark(x: .value("Day", p.day.chartDate), y: .value("Rate", clamp(p.rolling30)), series: .value("Window", "30-day"))
                         .foregroundStyle(by: .value("Window", "30-day"))
                 }
                 ForEach(points.filter { $0.ewma != nil }) { p in
@@ -93,11 +93,11 @@ struct SavingsRateCard: View {
             .chartYAxis { AxisMarks(format: Fmt.percentAxis) }
             .frame(height: 190)
             HStack {
-                metric("30-day", points.last?.smoothed30)
+                metric("30-day", points.last?.rolling30)
                 metric("90-day", points.last?.rolling90)
                 metric("Momentum", points.last?.ewma)
             }
-            Text("Savings rate = (income − spending) ÷ income, recomputed every day. 30-day: spending over the last 30 days against income spread over the 30 days after each payday, so it doesn't jump when a window happens to hold one payday or three. 90-day: plain 90-day window. Momentum: exponentially weighted, half-life 30 days.")
+            Text("Savings rate = (income − spending) ÷ income, recomputed every day. Each payday is spread over the 30 days after it arrives, so the rate doesn't jump just because a window happens to hold one payday or three. Momentum weights recent days more (half-life 30 days).")
                 .font(.caption2).foregroundStyle(.secondary)
         }
     }

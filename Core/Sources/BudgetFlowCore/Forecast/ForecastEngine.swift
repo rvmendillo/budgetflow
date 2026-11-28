@@ -464,8 +464,8 @@ public enum ForecastEngine {
         for k in 0..<horizon {
             let i = 58 + k
             let inc30 = prefixIncome[i + 1] - prefixIncome[i - 29], exp30 = prefixExpense[i + 1] - prefixExpense[i - 29]
-            srPoints.append(SavingsRateForecastPoint(day: origin + 1 + k, isForecast: true, rolling30: inc30 > 0 ? (inc30 - exp30) / inc30 : nil,
-                                                     smoothed30: smoothedFuture[i],
+            srPoints.append(SavingsRateForecastPoint(day: origin + 1 + k, isForecast: true, rolling30: smoothedFuture[i],
+                                                     raw30: inc30 > 0 ? (inc30 - exp30) / inc30 : nil,
                                                      expectedIncome: expectedIncomeDaily[k], expectedExpense: futureExpense[k]))
         }
 

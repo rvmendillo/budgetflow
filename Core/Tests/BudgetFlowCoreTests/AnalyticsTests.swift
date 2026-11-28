@@ -38,24 +38,29 @@ final class AnalyticsTests: XCTestCase {
     }
 
     func testSavingsRateWindowsByHand() {
-        var f = DailyFlows(firstDay: 100, count: 40)
-        for i in 0..<40 { f.expense[i] = 10 }
-        f.income[0] = 1000
-        f.income[30] = 500
+        // Spending 10/day; pay of 3000 on day 0 and 1500 on day 45 (each spread over its next 30 days).
+        var f = DailyFlows(firstDay: 100, count: 120)
+        for i in 0..<120 { f.expense[i] = 10 }
+        f.income[0] = 3000
+        f.income[45] = 1500
+        let accrued = AnalyticsEngine.accruedIncome(f.income)
+        XCTAssertEqual(accrued[0], 100); XCTAssertEqual(accrued[29], 100); XCTAssertEqual(accrued[30], 0)
+        XCTAssertEqual(accrued[45], 50); XCTAssertEqual(accrued[74], 50); XCTAssertEqual(accrued[75], 0)
         let s = AnalyticsEngine.savingsRateSeries(f)
-        XCTAssertEqual(s.count, 40)
-        XCTAssertNil(s[5].rolling7)
-        XCTAssertEqual(s[6].rolling7!, (1000 - 70) / 1000.0, accuracy: 1e-12)
-        XCTAssertNil(s[7].rolling7) // no income in days 1...7
-        XCTAssertEqual(s[29].rolling30!, (1000 - 300) / 1000.0, accuracy: 1e-12)
-        XCTAssertEqual(s[30].rolling30!, (500 - 300) / 500.0, accuracy: 1e-12) // day 0 left the window
-        XCTAssertEqual(s[36].rolling7!, (500 - 70) / 500.0, accuracy: 1e-12)
-        XCTAssertNil(s[39].rolling90)
-        XCTAssertEqual(s[30].dailyNet, 490)
-        // EWMA available after 30 days and moves toward the recent rate.
-        XCTAssertNil(s[28].ewma)
-        XCTAssertNotNil(s[39].ewma)
-        XCTAssertNil(s[39].smoothed30) // needs 59 days
+        XCTAssertEqual(s.count, 120)
+        XCTAssertNil(s[57].rolling30)                                   // needs 29 days before the window
+        XCTAssertEqual(s[74].rolling30!, (1500 - 300) / 1500.0, accuracy: 1e-12)
+        XCTAssertNil(s[34].rolling7)
+        XCTAssertEqual(s[50].rolling7!, (300 - 70) / 300.0, accuracy: 1e-12)  // days 44…50: 0 + 6 × 50
+        XCTAssertEqual(s[118].rolling90!, (1600 - 900) / 1600.0, accuracy: 1e-12) // days 29…118: 100 + 30 × 50
+        XCTAssertNil(s[119].rolling30)                                  // no pay accrued in days 90…119
+        XCTAssertEqual(s[60].raw30!, (1500 - 300) / 1500.0, accuracy: 1e-12)  // plain window 31…60
+        XCTAssertEqual(s[60].dailyNet, -10)
+        XCTAssertNil(s[57].ewma)
+        XCTAssertNotNil(s[60].ewma)
+        // The 30-day series is the same function the forecast uses.
+        let direct = AnalyticsEngine.paySmoothedRates(income: f.income, expense: f.expense)
+        for i in 0..<120 { XCTAssertEqual(direct[i], s[i].rolling30, "\(i)") }
     }
 
     func testPaySmoothedRateByHand() {
@@ -83,10 +88,13 @@ final class AnalyticsTests: XCTestCase {
             if c.day == 15 || c.day == CivilDate.daysInMonth(year: c.year, month: c.month) { f.income[i] = 365.0 * 800 / 24 / 0.8 }
         }
         let s = AnalyticsEngine.savingsRateSeries(f).dropFirst(120)
-        let raw = s.compactMap(\.rolling30), smooth = s.compactMap(\.smoothed30)
+        let raw = s.compactMap(\.raw30), smooth = s.compactMap(\.rolling30)
         XCTAssertGreaterThan(raw.max()! - raw.min()!, 0.5, "raw 30-day windows swing with payday count")
         XCTAssertLessThan(smooth.max()! - smooth.min()!, 0.08, "pay-smoothed rate stays near 20%")
         XCTAssertEqual(Stats.mean(smooth), 0.2, accuracy: 0.02)
+        let momentum = s.compactMap(\.ewma), ninety = s.compactMap(\.rolling90)
+        XCTAssertLessThan(momentum.max()! - momentum.min()!, 0.1)
+        XCTAssertLessThan(ninety.max()! - ninety.min()!, 0.05)
     }
 
     func testRecurringDetectionOnSyntheticLedger() throws {

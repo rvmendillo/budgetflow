@@ -31,6 +31,11 @@ public struct CategorySlice: Identifiable, Hashable, Sendable {
     public var change: Double? { previousTotal > 0 ? (total - previousTotal) / previousTotal : nil }
 }
 
+/// Savings rate for one day, (income − spending) ÷ income over windows ending that day.
+///
+/// Income is *pay-smoothed*: every income is spread evenly over the 30 days after it arrives. A plain window can
+/// hold one, two or three paydays depending on the calendar, which makes a daily rate jump by ±50 points for no
+/// real reason; with smoothing the rate moves only when spending or pay actually change.
 public struct SavingsRatePoint: Identifiable, Hashable, Sendable {
     public var id: Int { day }
     public var day: Int
@@ -38,12 +43,10 @@ public struct SavingsRatePoint: Identifiable, Hashable, Sendable {
     public var rolling7: Double?
     public var rolling30: Double?
     public var rolling90: Double?
-    /// Exponentially weighted (half-life 30 days) income and expense → rate.
+    /// Exponentially weighted (half-life 30 days) pay-smoothed income and spending → rate.
     public var ewma: Double?
-    /// Pay-smoothed daily rate: every income is spread evenly over the 30 days after it arrives, then compared with
-    /// the last 30 days of spending. A plain 30-day window holds one, two or three paydays depending on the
-    /// calendar; this one does not jump on that.
-    public var smoothed30: Double?
+    /// Plain 30-day window without smoothing, for reference.
+    public var raw30: Double?
 }
 
 public struct LargeExpense: Identifiable, Hashable, Sendable {
@@ -213,46 +216,64 @@ public enum AnalyticsEngine {
             prefixIncome.append(prefixIncome[i] + flows.income[i])
             prefixExpense.append(prefixExpense[i] + flows.expense[i])
         }
-        func window(_ i: Int, _ w: Int) -> Double? {
+        func rawWindow(_ i: Int, _ w: Int) -> Double? {
             guard i + 1 >= w else { return nil }
             let inc = prefixIncome[i + 1] - prefixIncome[i + 1 - w]
             let exp = prefixExpense[i + 1] - prefixExpense[i + 1 - w]
             return inc > 0 ? (inc - exp) / inc : nil
         }
-        let smoothedRates = paySmoothedRates(income: flows.income, expense: flows.expense)
-        func smoothed(_ i: Int) -> Double? { smoothedRates[i] }
+        let accrued = accruedIncome(flows.income)
+        var prefixAccrued = [0.0]
+        prefixAccrued.reserveCapacity(n + 1)
+        for i in 0..<n { prefixAccrued.append(prefixAccrued[i] + accrued[i]) }
+        // A window is reported once the 29 days before it exist, so pay received just before the window is included.
+        func window(_ i: Int, _ w: Int) -> Double? {
+            guard i >= w - 1 + 29 else { return nil }
+            let inc = prefixAccrued[i + 1] - prefixAccrued[i + 1 - w]
+            let exp = prefixExpense[i + 1] - prefixExpense[i + 1 - w]
+            return inc > 0 ? (inc - exp) / inc : nil
+        }
         let alpha = 1 - pow(0.5, 1 / halfLife)
         var ei = 0.0, ee = 0.0
         var out: [SavingsRatePoint] = []
         out.reserveCapacity(n)
         for i in 0..<n {
-            if i == 0 { ei = flows.income[0]; ee = flows.expense[0] } else {
-                ei = alpha * flows.income[i] + (1 - alpha) * ei
+            if i == 0 { ei = accrued[0]; ee = flows.expense[0] } else {
+                ei = alpha * accrued[i] + (1 - alpha) * ei
                 ee = alpha * flows.expense[i] + (1 - alpha) * ee
             }
             out.append(SavingsRatePoint(day: flows.firstDay + i, dailyNet: flows.income[i] - flows.expense[i],
                                         rolling7: window(i, 7), rolling30: window(i, 30), rolling90: window(i, 90),
-                                        ewma: ei > 1e-9 && i >= 29 ? (ei - ee) / ei : nil, smoothed30: smoothed(i)))
+                                        ewma: ei > 1e-9 && i >= 58 ? (ei - ee) / ei : nil, raw30: rawWindow(i, 30)))
         }
         return out
     }
 
-    /// Pay-smoothed savings rate for each day (nil until 59 days of history exist).
-    /// accruedIncome(d) = Σₖ wₖ·income(d − k), wₖ = min(k + 1, 59 − k)/30 for k = 0…58 — i.e. each income counts
-    /// for the share of its following 30 days that falls inside the window [d − 29, d].
+    /// Each income spread evenly over the 30 days starting the day it arrives: accrued(d) = Σₖ₌₀…₂₉ income(d − k)/30.
+    public static func accruedIncome(_ income: [Double]) -> [Double] {
+        var out = [Double](repeating: 0, count: income.count)
+        var running = 0.0
+        for i in income.indices {
+            running += income[i]
+            if i >= 30 { running -= income[i - 30] }
+            out[i] = running / 30
+        }
+        return out
+    }
+
+    /// Pay-smoothed 30-day savings rate for each day (nil until 59 days exist):
+    /// Σ_{last 30 days} accrued income vs Σ_{last 30 days} spending. Equivalent to weighting income of age k by
+    /// min(k + 1, 59 − k)/30 for k = 0…58.
     public static func paySmoothedRates(income: [Double], expense: [Double]) -> [Double?] {
         let n = min(income.count, expense.count)
         var out = [Double?](repeating: nil, count: n)
         guard n >= 59 else { return out }
-        var prefixExpense = [0.0]
-        prefixExpense.reserveCapacity(n + 1)
-        for i in 0..<n { prefixExpense.append(prefixExpense[i] + expense[i]) }
-        let weights = (0...58).map { Double(min($0 + 1, 59 - $0)) / 30 }
+        let accrued = accruedIncome(Array(income.prefix(n)))
+        var pa = [0.0], pe = [0.0]
+        for i in 0..<n { pa.append(pa[i] + accrued[i]); pe.append(pe[i] + expense[i]) }
         for i in 58..<n {
-            var accrued = 0.0
-            for k in 0...58 { accrued += weights[k] * income[i - k] }
-            let spent = prefixExpense[i + 1] - prefixExpense[i + 1 - 30]
-            out[i] = accrued > 0 ? (accrued - spent) / accrued : nil
+            let inc = pa[i + 1] - pa[i - 29], spent = pe[i + 1] - pe[i - 29]
+            out[i] = inc > 0 ? (inc - spent) / inc : nil
         }
         return out
     }

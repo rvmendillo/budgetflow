@@ -87,7 +87,7 @@ struct NetWorthCard: View {
                 .accessibilityIdentifier("netWorth")
             HStack(spacing: 18) {
                 metric("Liquid", r?.liquid ?? 0)
-                metric("Card & loan debt", -(r?.debt ?? 0))
+                metric("Card & loan debt", (r?.debt ?? 0) > 0.005 ? -(r?.debt ?? 0) : 0)
                 if let days = r?.runway.days {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Runway").font(.caption).foregroundStyle(.white.opacity(0.7))
@@ -170,10 +170,10 @@ struct MonthCard: View {
                 Text(String(format: "Spending %+.1f%% versus the previous 30 days", change * 100))
                     .font(.footnote).foregroundStyle(change > 0 ? Brand.expense : Brand.income)
             }
-            let recent = report.savingsRate.suffix(90).filter { $0.smoothed30 != nil }
+            let recent = report.savingsRate.suffix(90).filter { $0.rolling30 != nil }
             if recent.count > 5 {
                 Chart(recent) { p in
-                    LineMark(x: .value("Day", p.day.chartDate), y: .value("Rate", max(-1, min(1, p.smoothed30 ?? 0))))
+                    LineMark(x: .value("Day", p.day.chartDate), y: .value("Rate", max(-1, min(1, p.rolling30 ?? 0))))
                         .interpolationMethod(.catmullRom)
                         .foregroundStyle(Brand.teal)
                     RuleMark(y: .value("Zero", 0)).foregroundStyle(Color.gray.opacity(0.3))

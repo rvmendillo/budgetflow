@@ -238,10 +238,10 @@ public struct SavingsRateForecastPoint: Identifiable, Hashable, Sendable {
     public var id: Int { day }
     public var day: Int
     public var isForecast: Bool
-    /// Rolling 30-day savings rate mixing history and expected flows.
+    /// Pay-smoothed 30-day savings rate mixing history and expected flows (see `SavingsRatePoint`).
     public var rolling30: Double?
-    /// Pay-cycle-smoothed rate: trailing 30 days of spending vs. average 30 days of income over 90 days.
-    public var smoothed30: Double?
+    /// Plain 30-day window, for reference.
+    public var raw30: Double?
     public var expectedIncome: Double
     public var expectedExpense: Double
 }

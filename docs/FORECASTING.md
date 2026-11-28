@@ -76,12 +76,15 @@ different rate above it), `netₜ = grossₜ·(1 − withholding tax)`, credited
 balance follows its own recent drift. Realized rates are recovered from recorded or synced interest credits as
 `credit / previous balance × 365` (grossed up for tax).
 
-## 8. Savings rate
+## 8. Savings rate, day by day
 
-History: `(income − spending) / income` over rolling 7/30/90-day windows recomputed every day, plus an
-exponentially weighted version (half-life 30 days). Forecast: the trailing 30-day rate for each future day,
-mixing recorded days with expected income (paydays, interest) and expected spending; the Monte Carlo also reports
-the P10/P50/P90 savings rate over the horizon.
+Savings rate = (income − spending) ÷ income over windows ending on each day (7, 30 and 90 days) plus an
+exponentially weighted "momentum" (half-life 30 days). Income is **pay-smoothed**: every income is spread
+evenly over the 30 days after it arrives (`accrued(d) = Σₖ₌₀…₂₉ income(d − k)/30`). A plain 30-day window holds
+one, two or three paydays depending on the calendar, which makes the rate swing by ±50 points for no reason;
+smoothing removes that (tested: semi-monthly pay with steady spending stays within ±4 points, the plain window
+swings more than 50). The forecast continues the same 30-day rate into the future with expected pay (recurring
+paydays, interest) and expected spending; the Monte Carlo reports P10/P50/P90 of the savings rate over the horizon.
 
 ## Validation
 
