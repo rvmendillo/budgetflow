@@ -185,7 +185,8 @@ public enum WalletLiveMerger {
                 snapshot.accounts[i].currency = wa.currencyCode ?? snapshot.accounts[i].currency
                 snapshot.accounts[i].isArchived = wa.archived ?? false
                 if let limit = wa.balance?.creditLimit { snapshot.accounts[i].creditLimit = Decimal(limit) }
-                if let b = wa.balance?.currentBalance {
+                // A crypto account valued at live prices keeps that value; Wallet only knows deposits/withdrawals.
+                if let b = wa.balance?.currentBalance, ledgerID != snapshot.settings.cryptoAccountID {
                     snapshot.accounts[i].reconciliation = Reconciliation(balance: Decimal(b).rounded(scale: 2), asOf: now, source: .bank)
                 }
             }

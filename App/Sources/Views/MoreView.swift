@@ -13,6 +13,7 @@ struct MoreView: View {
                 }
                 Section {
                     NavigationLink { WalletLiveView() } label: { Label("Wallet live sync", systemImage: "arrow.triangle.2.circlepath") }
+                    NavigationLink { CryptoView() } label: { Label("Crypto (Binance)", systemImage: "bitcoinsign.circle") }
                     NavigationLink { ImportCenterView() } label: { Label("Import & local copies", systemImage: "square.and.arrow.down.on.square") }
                         .accessibilityIdentifier("moreImport")
                     NavigationLink { AccountsView() } label: { Label("Accounts & balances", systemImage: "building.columns") }

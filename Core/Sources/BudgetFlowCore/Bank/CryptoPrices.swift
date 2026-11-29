@@ -135,6 +135,18 @@ public struct BinanceClient: Sendable {
         }
     }
 
+    /// Writes a valuation into the ledger: the crypto account's balance becomes the market value now.
+    public static func apply(_ valuation: CryptoValuation, holdings: [CryptoHolding], accountID: String, into snapshot: inout LedgerSnapshot) {
+        snapshot.settings.cryptoAccountID = accountID
+        snapshot.settings.cryptoHoldings = holdings
+        snapshot.settings.cryptoValuedAt = valuation.asOf
+        guard let i = snapshot.accounts.firstIndex(where: { $0.id == accountID }) else { return }
+        let rate = LedgerMerger.referenceRate(for: snapshot.accounts[i], transactions: snapshot.transactions,
+                                              referenceCurrency: snapshot.settings.referenceCurrency)
+        let native = valuation.total / max(rate, 1e-9)
+        snapshot.accounts[i].reconciliation = Reconciliation(balance: Decimal(native).rounded(scale: 2), asOf: valuation.asOf, source: .bank)
+    }
+
     public static func value(_ holdings: [CryptoHolding], prices: [String: Double], usdtRate: Double, now: Date = Date()) -> CryptoValuation {
         var merged: [String: Double] = [:]
         for h in holdings { merged[h.asset, default: 0] += h.quantity }

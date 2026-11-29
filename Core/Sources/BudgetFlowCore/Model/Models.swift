@@ -373,6 +373,10 @@ public struct LedgerSettings: Codable, Hashable, Sendable {
     public var forecastHorizonDays: Int
     public var lookbackDays: Int
     public var serverURL: String?
+    /// Account whose balance is the live market value of `cryptoHoldings` (e.g. "Binance").
+    public var cryptoAccountID: String?
+    public var cryptoHoldings: [CryptoHolding]?
+    public var cryptoValuedAt: Date?
 
     public init(referenceCurrency: String = "PHP", timeZoneID: String? = nil, forecastScope: ForecastScope = .netWorth,
                 forecastHorizonDays: Int = 90, lookbackDays: Int = 365, serverURL: String? = nil) {

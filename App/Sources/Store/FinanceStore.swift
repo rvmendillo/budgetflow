@@ -370,9 +370,75 @@ final class FinanceStore: ObservableObject {
 
     /// Called on launch and when the app comes to the foreground.
     func autoSyncWallet() {
-        guard walletToken != nil else { return }
+        guard walletToken != nil else {
+            if hasBinanceKey || !(snapshot.settings.cryptoHoldings ?? []).isEmpty { Task { await syncCrypto(silent: true) } }
+            return
+        }
         if let last = walletLastSync, Date().timeIntervalSince(last) < 15 * 60 { return }
-        Task { await syncWallet(silent: true) }
+        Task {
+            await syncWallet(silent: true)
+            await syncCrypto(silent: true)
+        }
+    }
+
+    // MARK: - Crypto (Binance)
+
+    static let binanceKeyAccount = "binance-api-key"
+    static let binanceSecretAccount = "binance-api-secret"
+    @Published private(set) var cryptoValuation: CryptoValuation?
+    @Published private(set) var cryptoSyncing = false
+
+    var hasBinanceKey: Bool { Keychain.get(FinanceStore.binanceKeyAccount) != nil && Keychain.get(FinanceStore.binanceSecretAccount) != nil }
+
+    func saveBinanceKeys(key: String, secret: String) {
+        let k = key.trimmingCharacters(in: .whitespacesAndNewlines), s = secret.trimmingCharacters(in: .whitespacesAndNewlines)
+        if k.isEmpty || s.isEmpty {
+            Keychain.delete(FinanceStore.binanceKeyAccount); Keychain.delete(FinanceStore.binanceSecretAccount)
+        } else {
+            Keychain.set(k, for: FinanceStore.binanceKeyAccount); Keychain.set(s, for: FinanceStore.binanceSecretAccount)
+        }
+    }
+
+    var cryptoAccountID: String? {
+        snapshot.settings.cryptoAccountID
+            ?? snapshot.accounts.first { $0.name.lowercased().contains("binance") }?.id
+            ?? snapshot.accounts.first { $0.kind == .crypto }?.id
+    }
+
+    func setManualHoldings(_ holdings: [CryptoHolding]) {
+        mutate { $0.settings.cryptoHoldings = holdings }
+    }
+
+    /// Reads Binance balances (if a key is saved), prices everything live and sets the crypto account's value.
+    func syncCrypto(silent: Bool = false) async {
+        guard !cryptoSyncing, let accountID = cryptoAccountID else {
+            if !silent && cryptoAccountID == nil { banner = Banner(kind: .error, message: "Add or choose the account that holds your crypto first.") }
+            return
+        }
+        cryptoSyncing = true
+        defer { cryptoSyncing = false }
+        do {
+            let client = BinanceClient(apiKey: Keychain.get(FinanceStore.binanceKeyAccount), apiSecret: Keychain.get(FinanceStore.binanceSecretAccount))
+            let manual = (snapshot.settings.cryptoHoldings ?? []).filter { !$0.fromExchange }
+            let fromExchange = try await client.spotBalances()
+            let holdings = fromExchange + manual
+            guard !holdings.isEmpty else {
+                if !silent { banner = Banner(kind: .info, message: "No coins yet: save a read-only Binance API key or add holdings by hand.") }
+                return
+            }
+            let prices = try await client.pricesUSDT(holdings.map(\.asset))
+            let rate = try await client.usdtRate(fiat: currency)
+            let valuation = BinanceClient.value(holdings, prices: prices, usdtRate: rate)
+            var snap = snapshot
+            BinanceClient.apply(valuation, holdings: holdings, accountID: accountID, into: &snap)
+            snapshot = snap
+            cryptoValuation = valuation
+            persist()
+            recompute()
+            if !silent { banner = Banner(kind: .success, message: "Crypto valued at \(Fmt.money(valuation.total, code: currency)) (\(valuation.lines.count) coins).") }
+        } catch {
+            if !silent { banner = Banner(kind: .error, message: "Crypto update failed: \(error.localizedDescription)") }
+        }
     }
 
     // MARK: - Bank connections
