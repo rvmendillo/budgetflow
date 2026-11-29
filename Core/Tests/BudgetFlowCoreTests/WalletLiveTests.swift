@@ -50,10 +50,17 @@ final class WalletLiveTests: XCTestCase {
         XCTAssertTrue(pair.allSatisfy { $0.flowClass == .internalTransfer })
         XCTAssertEqual(snap.transactions.first { $0.id == "wl-r1" }?.labels, ["Family"])
 
+        // A balance the user pinned by hand survives the next sync.
+        let cardIdx = snap.accounts.firstIndex { $0.name == "Card" }!
+        snap.accounts[cardIdx].reconciliation = Reconciliation(balance: -999, asOf: Date(), source: .manual)
+
         // Re-sync after a deletion in Wallet: the record disappears, nothing duplicates.
         let again = WalletLiveMerger.merge(accounts: accounts, records: Array(records.dropFirst()), baseCurrency: "PHP", into: &snap)
         XCTAssertEqual(again.removed, 1)
         XCTAssertEqual(snap.transactions.filter { $0.source == .bank }.count, 3)
+        XCTAssertEqual(LedgerMerger.balances(snap)["acct-wallet-a2"], -999)
+        // USD account converts at Wallet's own rate from its latest record (115.5 / 2).
+        XCTAssertEqual(LedgerMerger.referenceBalances(snap)["acct-wallet-a3"]!, 10 * 57.75, accuracy: 1e-9)
     }
 
     func testParsesJSONRPCAndSSE() throws {

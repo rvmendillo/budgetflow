@@ -185,8 +185,10 @@ public enum WalletLiveMerger {
                 snapshot.accounts[i].currency = wa.currencyCode ?? snapshot.accounts[i].currency
                 snapshot.accounts[i].isArchived = wa.archived ?? false
                 if let limit = wa.balance?.creditLimit { snapshot.accounts[i].creditLimit = Decimal(limit) }
-                // A crypto account valued at live prices keeps that value; Wallet only knows deposits/withdrawals.
-                if let b = wa.balance?.currentBalance, ledgerID != snapshot.settings.cryptoAccountID {
+                // Keep balances the user set by hand (e.g. Wallet's market value of an investment account) and
+                // live crypto valuations; Wallet's API only reports deposits/withdrawals for those.
+                let pinned = snapshot.accounts[i].reconciliation?.source == .manual || ledgerID == snapshot.settings.cryptoAccountID
+                if let b = wa.balance?.currentBalance, !pinned {
                     snapshot.accounts[i].reconciliation = Reconciliation(balance: Decimal(b).rounded(scale: 2), asOf: now, source: .bank)
                 }
             }
@@ -216,6 +218,17 @@ public enum WalletLiveMerger {
                 transferPairID: r.transfer?.type == "paired" ? r.transfer?.transferId : nil,
                 isPending: r.recordState == "uncleared", source: .bank, importID: linkID, externalID: "wallet:\(r.id)"))
             summary.records += 1
+        }
+        // Convert foreign-currency accounts with Wallet's own rate from the most recent record that carries one.
+        for (walletID, ledgerID) in idByWallet {
+            guard let i = snapshot.accounts.firstIndex(where: { $0.id == ledgerID }), snapshot.accounts[i].currency != baseCurrency else { continue }
+            let latest = records.filter { $0.accountId == walletID && $0.amount.currencyCode == snapshot.accounts[i].currency }
+                .compactMap { r -> (String, Double)? in
+                    guard let v = r.amount.value, v != 0, let c = r.convertedAmount?.value, c / v > 0 else { return nil }
+                    return (r.recordDate, c / v)
+                }
+                .max { $0.0 < $1.0 }
+            if let rate = latest?.1 { snapshot.accounts[i].referenceRateOverride = rate }
         }
         summary.replacedCSVRecords = csv
         let newIDs = Set(records.map { "wl-" + $0.id })

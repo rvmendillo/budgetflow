@@ -170,6 +170,8 @@ public struct FinanceAccount: Codable, Hashable, Identifiable, Sendable {
     public var creditLimit: Decimal?
     public var isArchived: Bool
     public var colorHex: String?
+    /// Reference-currency units per unit of this account's currency, as Wallet converts it (latest synced record).
+    public var referenceRateOverride: Double?
 
     public init(id: String, name: String, kind: AccountKind, currency: String,
                 openingBalance: Decimal = 0, reconciliation: Reconciliation? = nil,

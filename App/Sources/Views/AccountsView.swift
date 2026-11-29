@@ -76,6 +76,13 @@ struct AccountEditorView: View {
                     LabeledContent("Current balance", value: Fmt.moneyCents(native, code: a.currency))
                     if let r = a.reconciliation {
                         LabeledContent(r.source == .bank ? "Reported by bank" : "Set by you", value: r.asOf.formatted(date: .abbreviated, time: .shortened))
+                        if r.source == .manual && a.bankLinkID != nil {
+                            Button("Use the synced balance again") {
+                                binding.wrappedValue.reconciliation = nil
+                                Task { await store.syncWallet() }
+                            }
+                            .font(.footnote)
+                        }
                     }
                     HStack {
                         TextField("Actual balance now", text: $balanceText).keyboardType(.numbersAndPunctuation)
@@ -97,7 +104,7 @@ struct AccountEditorView: View {
                 } header: {
                     Text("Reconcile balance")
                 } footer: {
-                    Text("Enter what your bank or wallet app shows now. BudgetFlow keeps your records and adjusts the starting balance; card debt is negative.")
+                    Text("Enter what your bank or wallet app shows now. BudgetFlow keeps your records and adjusts the starting balance; card debt is negative. A balance you set stays put through Wallet syncs — use it for investment accounts, whose market value Wallet's API doesn't share.")
                 }
                 InterestEditor(account: binding)
                 RealizedRateSection(account: a)

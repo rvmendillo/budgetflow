@@ -101,6 +101,7 @@ public enum LedgerMerger {
     /// by the account's records in its own currency (1 for accounts in the reference currency).
     public static func referenceRate(for account: FinanceAccount, transactions: [LedgerTransaction], referenceCurrency: String) -> Double {
         if account.currency == referenceCurrency { return 1 }
+        if let r = account.referenceRateOverride, r > 0 { return r }
         var rates: [Double] = []
         for t in transactions where t.accountID == account.id && t.currency == account.currency && t.amount != 0 && !t.fxWarning {
             let r = (t.refAmount / t.amount).doubleValue
