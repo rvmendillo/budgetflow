@@ -428,7 +428,11 @@ final class FinanceStore: ObservableObject {
             }
             let prices = try await client.pricesUSDT(holdings.map(\.asset))
             let rate = try await client.usdtRate(fiat: currency)
-            let valuation = BinanceClient.value(holdings, prices: prices, usdtRate: rate)
+            var valuation = BinanceClient.value(holdings, prices: prices, usdtRate: rate)
+            if !fromExchange.isEmpty, let wallets = try? await client.walletBalancesUSDT() {
+                let manualValue = BinanceClient.value(manual, prices: prices, usdtRate: rate).total
+                valuation = BinanceClient.withWallets(valuation, walletsUSDT: wallets, manualValue: manualValue)
+            }
             var snap = snapshot
             BinanceClient.apply(valuation, holdings: holdings, accountID: accountID, into: &snap)
             snapshot = snap

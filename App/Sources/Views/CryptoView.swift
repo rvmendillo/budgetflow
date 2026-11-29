@@ -40,6 +40,10 @@ struct CryptoView: View {
                 if let v = store.cryptoValuation {
                     LabeledContent("Total", value: Fmt.money(v.total, code: store.currency))
                     LabeledContent("1 USDT", value: Fmt.moneyCents(v.usdtRate, code: store.currency))
+                    ForEach(v.wallets, id: \.asset) { w in
+                        LabeledContent("\(w.asset) wallet", value: Fmt.money(w.value, code: store.currency)).font(.footnote)
+                    }
+                    if !v.wallets.isEmpty { Text("Spot coins").font(.caption).foregroundStyle(.secondary) }
                     ForEach(v.lines, id: \.asset) { l in
                         LabeledContent("\(l.asset) \(Fmt.number(l.quantity, decimals: 6))", value: Fmt.money(l.value, code: store.currency))
                             .font(.footnote)

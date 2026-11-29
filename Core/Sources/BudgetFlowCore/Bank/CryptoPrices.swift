@@ -30,6 +30,8 @@ public struct CryptoValuation: Sendable {
     public var usdtRate: Double
     public var total: Double
     public var asOf: Date
+    /// Value per Binance wallet (Spot, Funding, Earn, Futures…) in the fiat currency, when the key allows reading them.
+    public var wallets: [Line] = []
 }
 
 public enum HMAC {
@@ -133,6 +135,40 @@ public struct BinanceClient: Sendable {
             let name = asset.hasPrefix("LD") && asset.count > 2 ? String(asset.dropFirst(2)) : asset
             return qty > 1e-8 ? CryptoHolding(asset: name, quantity: qty, fromExchange: true) : nil
         }
+    }
+
+    func signedGet(_ path: String, params: String = "", now: Date) async throws -> Any {
+        guard let key = apiKey, let secret = apiSecret, !key.isEmpty, !secret.isEmpty else { throw CryptoError.badResponse("no API key") }
+        let query = (params.isEmpty ? "" : params + "&") + "recvWindow=10000&timestamp=\(Int64(now.timeIntervalSince1970 * 1000))"
+        let signature = HMAC.sha256Hex(key: secret, message: query)
+        return try await get(URL(string: "https://api.binance.com\(path)?\(query)&signature=\(signature)")!, headers: ["X-MBX-APIKEY": key])
+    }
+
+    /// Value of every Binance wallet in USDT — the same totals the Binance app sums into its estimated balance.
+    public func walletBalancesUSDT(now: Date = Date()) async throws -> [String: Double] {
+        let obj = try await signedGet("/sapi/v1/asset/wallet/balance", params: "quoteAsset=USDT", now: now)
+        guard let rows = obj as? [[String: Any]] else { throw CryptoError.badResponse("wallet balance") }
+        return BinanceClient.parseWalletBalances(rows)
+    }
+
+    public static func parseWalletBalances(_ rows: [[String: Any]]) -> [String: Double] {
+        var out: [String: Double] = [:]
+        for r in rows {
+            guard let name = r["walletName"] as? String else { continue }
+            let v = Double(r["balance"] as? String ?? "") ?? (r["balance"] as? Double ?? 0)
+            if v > 0 { out[name, default: 0] += v }
+        }
+        return out
+    }
+
+    /// Replaces the spot-only total with the all-wallet total; manual holdings are added on top.
+    public static func withWallets(_ v: CryptoValuation, walletsUSDT: [String: Double], manualValue: Double) -> CryptoValuation {
+        guard !walletsUSDT.isEmpty else { return v }
+        var out = v
+        out.wallets = walletsUSDT.map { CryptoValuation.Line(asset: $0.key, quantity: 0, priceUSDT: 1, value: $0.value * v.usdtRate) }
+            .sorted { $0.value > $1.value }
+        out.total = out.wallets.reduce(0) { $0 + $1.value } + manualValue
+        return out
     }
 
     /// Writes a valuation into the ledger: the crypto account's balance becomes the market value now.
