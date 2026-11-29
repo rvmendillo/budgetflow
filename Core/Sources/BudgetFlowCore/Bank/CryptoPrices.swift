@@ -1,0 +1,150 @@
+import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+
+/// A coin balance to value at live prices.
+public struct CryptoHolding: Codable, Hashable, Identifiable, Sendable {
+    public var id: String { asset }
+    public var asset: String
+    public var quantity: Double
+    /// true when the quantity came from the Binance API (refreshed each sync); false when typed in by hand.
+    public var fromExchange: Bool
+
+    public init(asset: String, quantity: Double, fromExchange: Bool = false) {
+        self.asset = asset.uppercased()
+        self.quantity = quantity
+        self.fromExchange = fromExchange
+    }
+}
+
+public struct CryptoValuation: Sendable {
+    public struct Line: Hashable, Sendable {
+        public var asset: String
+        public var quantity: Double
+        public var priceUSDT: Double
+        public var value: Double
+    }
+    public var lines: [Line]
+    public var unpriced: [String]
+    public var usdtRate: Double
+    public var total: Double
+    public var asOf: Date
+}
+
+public enum HMAC {
+    /// HMAC-SHA256 (RFC 2104) on top of the portable SHA-256.
+    public static func sha256(key: [UInt8], message: [UInt8]) -> [UInt8] {
+        var k = key.count > 64 ? SHA256Digest.hash(Data(key)) : key
+        k += [UInt8](repeating: 0, count: 64 - k.count)
+        var inner = SHA256Digest()
+        inner.update(k.map { $0 ^ 0x36 } + message)
+        let innerHash = inner.finalize()
+        var outer = SHA256Digest()
+        outer.update(k.map { $0 ^ 0x5c } + innerHash)
+        return outer.finalize()
+    }
+
+    public static func sha256Hex(key: String, message: String) -> String {
+        SHA256Digest.hexString(sha256(key: Array(key.utf8), message: Array(message.utf8)))
+    }
+}
+
+public enum CryptoError: Error, LocalizedError, Sendable {
+    case http(Int, String)
+    case badResponse(String)
+
+    public var errorDescription: String? {
+        switch self {
+        case .http(let c, let m): return "Price service returned HTTP \(c). \(m)"
+        case .badResponse(let m): return "Unexpected price data: \(m)"
+        }
+    }
+}
+
+/// Binance spot prices (public) and balances (read-only API key), plus USDT → fiat rate.
+public struct BinanceClient: Sendable {
+    public static let stablecoins: Set<String> = ["USDT", "USDC", "FDUSD", "BUSD", "TUSD", "DAI"]
+    /// api.binance.com is blocked in some regions; data-api.binance.vision serves the same public market data.
+    public var priceHosts = ["https://api.binance.com", "https://data-api.binance.vision"]
+    public var apiKey: String?
+    public var apiSecret: String?
+
+    public init(apiKey: String? = nil, apiSecret: String? = nil) {
+        self.apiKey = apiKey
+        self.apiSecret = apiSecret
+    }
+
+    func get(_ url: URL, headers: [String: String] = [:]) async throws -> Any {
+        var req = URLRequest(url: url, timeoutInterval: 30)
+        for (k, v) in headers { req.setValue(v, forHTTPHeaderField: k) }
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(status) else { throw CryptoError.http(status, String(data: data.prefix(200), encoding: .utf8) ?? "") }
+        return try JSONSerialization.jsonObject(with: data)
+    }
+
+    /// USDT prices for each asset (stablecoins = 1). Assets without a USDT market are omitted.
+    public func pricesUSDT(_ assets: [String]) async throws -> [String: Double] {
+        var out: [String: Double] = [:]
+        let wanted = Set(assets.map { $0.uppercased() })
+        for s in wanted where BinanceClient.stablecoins.contains(s) { out[s] = 1 }
+        let symbols = wanted.subtracting(BinanceClient.stablecoins).sorted().map { "\($0)USDT" }
+        guard !symbols.isEmpty else { return out }
+        var lastError: Error?
+        for host in priceHosts {
+            do {
+                // Without a symbol filter, unknown symbols cannot fail the whole request.
+                let all = try await get(URL(string: "\(host)/api/v3/ticker/price")!)
+                guard let rows = all as? [[String: Any]] else { throw CryptoError.badResponse("ticker") }
+                let want = Set(symbols)
+                for r in rows {
+                    guard let sym = r["symbol"] as? String, want.contains(sym), let p = Double(r["price"] as? String ?? "") else { continue }
+                    out[String(sym.dropLast(4))] = p
+                }
+                return out
+            } catch { lastError = error }
+        }
+        throw lastError ?? CryptoError.badResponse("no host")
+    }
+
+    /// Fiat value of 1 USDT (e.g. PHP), from CoinGecko — Binance has no PHP spot market.
+    public func usdtRate(fiat: String) async throws -> Double {
+        let code = fiat.lowercased()
+        if code == "usd" { return 1 }
+        let obj = try await get(URL(string: "https://api.coingecko.com/api/v3/simple/price?ids=tether&vs_currencies=\(code)")!)
+        guard let rate = ((obj as? [String: Any])?["tether"] as? [String: Any])?[code] as? Double, rate > 0 else {
+            throw CryptoError.badResponse("USDT/\(fiat.uppercased())")
+        }
+        return rate
+    }
+
+    /// Spot balances (free + locked) via a read-only API key; dust below 1e-8 is dropped.
+    public func spotBalances(now: Date = Date()) async throws -> [CryptoHolding] {
+        guard let key = apiKey, let secret = apiSecret, !key.isEmpty, !secret.isEmpty else { return [] }
+        let query = "omitZeroBalances=true&recvWindow=10000&timestamp=\(Int64(now.timeIntervalSince1970 * 1000))"
+        let signature = HMAC.sha256Hex(key: secret, message: query)
+        let obj = try await get(URL(string: "https://api.binance.com/api/v3/account?\(query)&signature=\(signature)")!, headers: ["X-MBX-APIKEY": key])
+        guard let balances = (obj as? [String: Any])?["balances"] as? [[String: Any]] else { throw CryptoError.badResponse("account") }
+        return balances.compactMap { b in
+            guard let asset = b["asset"] as? String else { return nil }
+            let qty = (Double(b["free"] as? String ?? "") ?? 0) + (Double(b["locked"] as? String ?? "") ?? 0)
+            // Binance Simple Earn positions show as LD<asset> in spot; count them as the underlying coin.
+            let name = asset.hasPrefix("LD") && asset.count > 2 ? String(asset.dropFirst(2)) : asset
+            return qty > 1e-8 ? CryptoHolding(asset: name, quantity: qty, fromExchange: true) : nil
+        }
+    }
+
+    public static func value(_ holdings: [CryptoHolding], prices: [String: Double], usdtRate: Double, now: Date = Date()) -> CryptoValuation {
+        var merged: [String: Double] = [:]
+        for h in holdings { merged[h.asset, default: 0] += h.quantity }
+        var lines: [CryptoValuation.Line] = []
+        var unpriced: [String] = []
+        for (asset, qty) in merged.sorted(by: { $0.key < $1.key }) {
+            guard let p = prices[asset] else { unpriced.append(asset); continue }
+            lines.append(.init(asset: asset, quantity: qty, priceUSDT: p, value: qty * p * usdtRate))
+        }
+        lines.sort { $0.value > $1.value }
+        return CryptoValuation(lines: lines, unpriced: unpriced, usdtRate: usdtRate, total: lines.reduce(0) { $0 + $1.value }, asOf: now)
+    }
+}
