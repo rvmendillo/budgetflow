@@ -70,11 +70,15 @@ jobs:
           ls -la build/screenshots || true
 
       - name: Build unsigned IPA
+        env:
+          # The Wallet token is baked in only for private repositories; public build artifacts are downloadable by anyone.
+          WALLET_TOKEN: ${{ github.event.repository.private && secrets.BUDGETBAKERS_TOKEN || '' }}
         run: |
           set -o pipefail
           xcodebuild -project BudgetFlow.xcodeproj -scheme BudgetFlow -configuration Release \
             -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build/dd \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tail -n 50
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            WALLET_MCP_TOKEN="$WALLET_TOKEN" build | tail -n 50
           rm -rf build/Payload && mkdir -p build/Payload
           cp -R build/dd/Build/Products/Release-iphoneos/BudgetFlow.app build/Payload/
           (cd build && zip -qry BudgetFlow.ipa Payload)

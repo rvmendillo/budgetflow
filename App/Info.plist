@@ -100,6 +100,8 @@
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>BudgetFlow connects to your own BudgetFlow server when it runs on your local network.</string>
+	<key>BFWalletToken</key>
+	<string>$(WALLET_MCP_TOKEN)</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 </dict>

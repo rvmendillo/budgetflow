@@ -12,6 +12,7 @@ struct MoreView: View {
                     BrandHeader(subtitle: Brand.subtitle).listRowBackground(Color.clear)
                 }
                 Section {
+                    NavigationLink { WalletLiveView() } label: { Label("Wallet live sync", systemImage: "arrow.triangle.2.circlepath") }
                     NavigationLink { ImportCenterView() } label: { Label("Import & local copies", systemImage: "square.and.arrow.down.on.square") }
                         .accessibilityIdentifier("moreImport")
                     NavigationLink { AccountsView() } label: { Label("Accounts & balances", systemImage: "building.columns") }

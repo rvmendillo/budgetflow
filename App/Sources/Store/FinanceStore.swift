@@ -318,6 +318,63 @@ final class FinanceStore: ObservableObject {
         banner = Banner(kind: .info, message: "All BudgetFlow data was removed from this device. Imported copies stay in Files › BudgetFlow.")
     }
 
+    // MARK: - Wallet live sync
+
+    static let walletTokenAccount = "wallet-mcp-token"
+    @Published private(set) var walletSyncing = false
+    @Published var walletProgress: String?
+
+    /// Keychain first; otherwise a token baked in at build time (private builds only).
+    var walletToken: String? {
+        if let t = Keychain.get(FinanceStore.walletTokenAccount), !t.isEmpty { return t }
+        let baked = (Bundle.main.object(forInfoDictionaryKey: "BFWalletToken") as? String)?.trimmingCharacters(in: .whitespaces) ?? ""
+        return baked.isEmpty || baked.hasPrefix("$(") ? nil : baked
+    }
+
+    var walletLastSync: Date? { snapshot.bankLinks.first { $0.id == WalletLiveMerger.linkID }?.lastSyncAt }
+
+    func saveWalletToken(_ token: String) {
+        let t = token.trimmingCharacters(in: .whitespacesAndNewlines)
+        if t.isEmpty { Keychain.delete(FinanceStore.walletTokenAccount) } else { Keychain.set(t, for: FinanceStore.walletTokenAccount) }
+    }
+
+    func syncWallet(silent: Bool = false) async {
+        guard !walletSyncing, let token = walletToken else {
+            if !silent && walletToken == nil { banner = Banner(kind: .error, message: WalletLiveError.noToken.localizedDescription) }
+            return
+        }
+        walletSyncing = true
+        walletProgress = "Reading accounts…"
+        defer { walletSyncing = false; walletProgress = nil }
+        do {
+            let client = WalletLiveClient(token: token)
+            let accounts = try await client.accounts()
+            let records = try await client.records { done, total in
+                Task { @MainActor in self.walletProgress = "Reading records \(done) of \(total)…" }
+            }
+            var snap = snapshot
+            let s = WalletLiveMerger.merge(accounts: accounts, records: records, baseCurrency: snap.settings.referenceCurrency, into: &snap)
+            snapshot = snap
+            persist()
+            recompute()
+            if !silent || s.removed > 0 {
+                banner = Banner(kind: .success, message: "Wallet synced: \(s.accounts) accounts, \(s.records) records with live balances.")
+            }
+        } catch {
+            mutate { s in
+                if let i = s.bankLinks.firstIndex(where: { $0.id == WalletLiveMerger.linkID }) { s.bankLinks[i].lastError = error.localizedDescription }
+            }
+            if !silent { banner = Banner(kind: .error, message: error.localizedDescription) }
+        }
+    }
+
+    /// Called on launch and when the app comes to the foreground.
+    func autoSyncWallet() {
+        guard walletToken != nil else { return }
+        if let last = walletLastSync, Date().timeIntervalSince(last) < 15 * 60 { return }
+        Task { await syncWallet(silent: true) }
+    }
+
     // MARK: - Bank connections
 
     var serverURL: String {

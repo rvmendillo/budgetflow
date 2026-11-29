@@ -26,9 +26,13 @@ struct BudgetFlowApp: App {
                 .onAppear {
                     if ProcessInfo.processInfo.arguments.contains("-sampleData") && !store.hasData { store.loadSampleData() }
                     store.scanDropFolder()
+                    if !ProcessInfo.processInfo.arguments.contains("-uiTesting") { store.autoSyncWallet() }
                 }
                 .onChange(of: scenePhase) { _, phase in
-                    if phase == .active { store.scanDropFolder() }
+                    if phase == .active {
+                        store.scanDropFolder()
+                        if !ProcessInfo.processInfo.arguments.contains("-uiTesting") { store.autoSyncWallet() }
+                    }
                 }
         }
     }
