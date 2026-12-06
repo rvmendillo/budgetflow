@@ -98,3 +98,59 @@ final class WalletWriteTests: XCTestCase {
         XCTAssertNil(j["recordDate"])
     }
 }
+
+final class WalletDeleteSyncTests: XCTestCase {
+    func acct(_ id: String, _ name: String) throws -> WalletLiveAccount {
+        try JSONDecoder().decode(WalletLiveAccount.self, from: Data(#"{"id":"\#(id)","name":"\#(name)","accountType":"CurrentAccount","currencyCode":"PHP","balance":{"currentBalance":100}}"#.utf8))
+    }
+    func rec(_ id: String, _ account: String, labels: String = "[]") throws -> WalletLiveRecord {
+        try JSONDecoder().decode(WalletLiveRecord.self, from: Data(#"{"id":"\#(id)","accountId":"\#(account)","amount":{"value":-5,"currencyCode":"PHP"},"recordDate":"2026-12-01T10:00:00Z","labels":\#(labels)}"#.utf8))
+    }
+
+    func testAccountsDeletedInWalletAreRemoved() throws {
+        var snap = LedgerSnapshot()
+        _ = WalletLiveMerger.merge(accounts: [try acct("A", "Bank"), try acct("B", "Cash")], records: [try rec("1", "A"), try rec("2", "B")],
+                                   baseCurrency: "PHP", into: &snap)
+        XCTAssertEqual(snap.accounts.count, 2)
+        // Cash gets a hand-made record, Bank doesn't.
+        let cashID = try XCTUnwrap(snap.accounts.first { $0.name == "Cash" }?.id)
+        snap.transactions.append(LedgerTransaction(id: "man-1", accountID: cashID, date: Date(), amount: -1, currency: "PHP", refAmount: -1, category: "Others", source: .manual))
+        let s = WalletLiveMerger.merge(accounts: [], records: [], baseCurrency: "PHP", into: &snap)
+        XCTAssertEqual(s.removedAccounts, 0, "an empty list never wipes accounts")
+        XCTAssertEqual(snap.accounts.count, 2)
+        let s2 = WalletLiveMerger.merge(accounts: [try acct("Z", "Other")], records: [], baseCurrency: "PHP", into: &snap)
+        XCTAssertEqual(s2.removedAccounts, 2)
+        XCTAssertNil(snap.accounts.first { $0.name == "Bank" })
+        let cash = try XCTUnwrap(snap.accounts.first { $0.name == "Cash" }, "kept for its hand-made record")
+        XCTAssertNil(cash.bankLinkID)
+        XCTAssertEqual(snap.transactions.filter { $0.accountID == cash.id }.map(\.id), ["man-1"])
+    }
+
+    func testPendingDeletesStayHidden() throws {
+        var snap = LedgerSnapshot()
+        snap.settings.pendingWalletDeletes = [PendingWalletDelete(documentType: "records", ids: ["1"]),
+                                             PendingWalletDelete(documentType: "accounts", ids: ["B"]),
+                                             PendingWalletDelete(documentType: "labels", ids: ["L1"])]
+        _ = WalletLiveMerger.merge(accounts: [try acct("A", "Bank"), try acct("B", "Cash")],
+                                   records: [try rec("1", "A"), try rec("2", "A", labels: #"[{"id":"L1","name":"Trip"},{"id":"L2","name":"Work"}]"#), try rec("3", "B")],
+                                   baseCurrency: "PHP", into: &snap)
+        XCTAssertEqual(snap.accounts.map(\.name), ["Bank"])
+        XCTAssertEqual(snap.transactions.map(\.id), ["wl-2"])
+        XCTAssertEqual(snap.transactions.first?.labels, ["Work"])
+
+        let profile = try JSONDecoder().decode(WalletProfile.self, from: Data(#"{"grantedScopes":["budgets.read","goals.read","standingOrders.read","labels.read"]}"#.utf8))
+        let budgets = try JSONDecoder().decode([WalletBudget].self, from: Data(#"[{"id":"b1","name":"A","limit":10},{"id":"b2","name":"B","limit":10}]"#.utf8))
+        let goals = try JSONDecoder().decode([WalletGoal].self, from: Data(#"[{"id":"g1","name":"G","targetAmount":{"value":5}},{"id":"g2","name":"H","targetAmount":{"value":5}}]"#.utf8))
+        let orders = try JSONDecoder().decode([WalletStandingOrder].self, from: Data(#"[{"id":"s1","amount":5,"dueDate":"2027-01-01"},{"id":"s2","amount":5,"dueDate":"2027-01-02"}]"#.utf8))
+        let labels = try JSONDecoder().decode([WalletLabel].self, from: Data(#"[{"id":"L1","name":"Trip"},{"id":"L2","name":"Work"}]"#.utf8))
+        snap.settings.pendingWalletDeletes! += [PendingWalletDelete(documentType: "budgets", ids: ["b1"]),
+                                                PendingWalletDelete(documentType: "standing-orders", ids: ["s2"])]
+        snap.settings.hiddenWalletGoals = ["g1"]
+        WalletExtrasMerger.apply(WalletExtras(profile: profile, labels: labels, budgets: budgets, goals: goals, standingOrders: orders), into: &snap)
+        XCTAssertEqual(snap.budgets.compactMap(\.walletID), ["b2"])
+        XCTAssertEqual(snap.goals.compactMap(\.walletID), ["g2"])
+        XCTAssertEqual(snap.plannedPayments.compactMap(\.walletID), ["s1"])
+        XCTAssertEqual(snap.settings.walletLabelIDs, ["Work": "L2"])
+        XCTAssertEqual(snap.settings.pendingDeleteIDs("records"), ["1"])
+    }
+}

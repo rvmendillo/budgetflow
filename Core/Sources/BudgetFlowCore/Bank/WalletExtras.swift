@@ -255,15 +255,18 @@ public enum WalletExtrasMerger {
             s.settings.categoryNature = nature
             s.settings.walletCategoryIDs = ids
         }
-        if !x.labels.isEmpty {
-            s.settings.walletLabelIDs = Dictionary(x.labels.map { ($0.name, $0.id) }, uniquingKeysWith: { a, _ in a })
-            s.settings.labelColors = Dictionary(x.labels.compactMap { l in l.color.map { (l.name, $0) } }, uniquingKeysWith: { a, _ in a })
+        let pendingLabels = s.settings.pendingDeleteIDs("labels")
+        let labels = x.labels.filter { !pendingLabels.contains($0.id) }
+        if !labels.isEmpty {
+            s.settings.walletLabelIDs = Dictionary(labels.map { ($0.name, $0.id) }, uniquingKeysWith: { a, _ in a })
+            s.settings.labelColors = Dictionary(labels.compactMap { l in l.color.map { (l.name, $0) } }, uniquingKeysWith: { a, _ in a })
         }
         let accountMap = s.bankLinks.first { $0.id == WalletLiveMerger.linkID }?.accountMap ?? [:]
 
         if x.profile.can("budgets.read") {
             s.budgets.removeAll { $0.walletID != nil }
-            for b in x.budgets where b.closed != true {
+            let pending = s.settings.pendingDeleteIDs("budgets")
+            for b in x.budgets where b.closed != true && !pending.contains(b.id) {
                 let period: BudgetPeriod
                 switch b.type {
                 case "BUDGET_INTERVAL_WEEK": period = .weekly
@@ -285,7 +288,8 @@ public enum WalletExtrasMerger {
         }
         if x.profile.can("goals.read") {
             s.goals.removeAll { $0.walletID != nil }
-            for g in x.goals {
+            let hidden = Set(s.settings.hiddenWalletGoals ?? [])
+            for g in x.goals where !hidden.contains(g.id) {
                 guard let target = g.targetAmount?.value, target > 0 else { continue }
                 var goal = SavingsGoal(id: "wl-g-" + g.id, name: g.name, target: Decimal(target).rounded(scale: 2),
                                        targetDate: civil(g.desiredDate, tz: tz))
@@ -296,7 +300,8 @@ public enum WalletExtrasMerger {
         }
         if x.profile.can("standingOrders.read") {
             s.plannedPayments.removeAll { $0.walletID != nil }
-            for o in x.standingOrders {
+            let pendingOrders = s.settings.pendingDeleteIDs("standing-orders")
+            for o in x.standingOrders where !pendingOrders.contains(o.id) {
                 guard let amt = o.amount, amt != 0, let due = civil(o.dueDate, tz: tz) else { continue }
                 let ledgerAccount = o.accountId.flatMap { accountMap[$0] }
                 var rate = 1.0

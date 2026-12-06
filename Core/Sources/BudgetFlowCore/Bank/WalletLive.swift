@@ -38,7 +38,7 @@ public struct WalletLiveRecord: Decodable, Sendable {
     public struct Money: Decodable, Sendable { public var currencyCode: String?; public var value: Double? }
     public struct Converted: Decodable, Sendable { public var value: Double?; public var currencyCode: String? }
     public struct Category: Decodable, Sendable { public var id: String?; public var name: String? }
-    public struct Label: Decodable, Sendable { public var name: String? }
+    public struct Label: Decodable, Sendable { public var id: String?; public var name: String? }
     public struct Transfer: Decodable, Sendable { public var type: String?; public var transferId: String? }
     public var id: String
     public var accountId: String
@@ -153,6 +153,7 @@ public struct WalletLiveSummary: Equatable, Sendable {
     public var records = 0
     public var replacedCSVRecords = 0
     public var removed = 0
+    public var removedAccounts = 0
 }
 
 public enum WalletLiveMerger {
@@ -165,6 +166,34 @@ public enum WalletLiveMerger {
                              into snapshot: inout LedgerSnapshot, now: Date = Date()) -> WalletLiveSummary {
         var summary = WalletLiveSummary()
         snapshot.settings.referenceCurrency = baseCurrency
+        let pendingAccounts = snapshot.settings.pendingDeleteIDs("accounts")
+        let pendingRecords = snapshot.settings.pendingDeleteIDs("records")
+        let pendingLabels = snapshot.settings.pendingDeleteIDs("labels")
+        let accounts = accounts.filter { !pendingAccounts.contains($0.id) }
+        let records = records.filter { !pendingRecords.contains($0.id) && !pendingAccounts.contains($0.accountId) }
+        // Accounts deleted in Wallet (or waiting to be): drop them and their Wallet records here too.
+        let live = Set(accounts.map(\.id))
+        // An empty account list is treated as a glitch, never as "everything was deleted".
+        let gone = accounts.isEmpty ? [] : Set(snapshot.accounts.filter { $0.bankLinkID == linkID && !live.contains($0.bankAccountID ?? "") }.map(\.id))
+        if !gone.isEmpty {
+            summary.removedAccounts = gone.count
+            snapshot.transactions.removeAll { gone.contains($0.accountID) && ($0.source == .walletCSV || ($0.source == .bank && $0.importID == linkID)) }
+            let stillUsed = Set(snapshot.transactions.map(\.accountID))
+            snapshot.accounts.removeAll { gone.contains($0.id) && !stillUsed.contains($0.id) }
+            for i in snapshot.accounts.indices where gone.contains(snapshot.accounts[i].id) {
+                // Records added by hand keep the account alive, unlinked from Wallet.
+                snapshot.accounts[i].bankLinkID = nil
+                snapshot.accounts[i].bankAccountID = nil
+                snapshot.accounts[i].reconciliation = nil
+            }
+            for i in snapshot.budgets.indices { snapshot.budgets[i].accountIDs.removeAll { gone.contains($0) } }
+            for i in snapshot.plannedPayments.indices where snapshot.plannedPayments[i].accountID.map(gone.contains) == true {
+                snapshot.plannedPayments[i].accountID = nil
+            }
+            if let c = snapshot.settings.cryptoAccountID, gone.contains(c), !snapshot.accounts.contains(where: { $0.id == c }) {
+                snapshot.settings.cryptoAccountID = nil
+            }
+        }
         var idByWallet: [String: String] = [:]
         for wa in accounts {
             let ledgerID: String
@@ -214,7 +243,7 @@ public enum WalletLiveMerger {
                 currency: r.amount.currencyCode ?? baseCurrency, refAmount: ref,
                 category: isTransfer ? "Transfer, withdraw" : (r.category?.name ?? "Others"),
                 note: r.note ?? "", payee: r.counterParty ?? "", paymentType: "Wallet",
-                labels: (r.labels ?? []).compactMap(\.name), isTransfer: isTransfer,
+                labels: (r.labels ?? []).filter { !pendingLabels.contains($0.id ?? "") }.compactMap(\.name), isTransfer: isTransfer,
                 transferPairID: r.transfer?.type == "paired" ? r.transfer?.transferId : nil,
                 isPending: r.recordState == "uncleared", source: .bank, importID: linkID, externalID: "wallet:\(r.id)"))
             summary.records += 1

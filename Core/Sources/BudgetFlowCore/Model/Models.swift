@@ -389,6 +389,11 @@ public struct LedgerSettings: Codable, Hashable, Sendable {
     public var walletCategoryIDs: [String: String]?
     /// Wallet label name → id.
     public var walletLabelIDs: [String: String]?
+    /// Deletes made in BudgetFlow that Wallet hasn't confirmed yet (offline, timeouts). Retried on every sync,
+    /// and the items stay hidden meanwhile so a sync doesn't bring them back.
+    public var pendingWalletDeletes: [PendingWalletDelete]?
+    /// Wallet goals the user hid (Wallet's API can't delete goals).
+    public var hiddenWalletGoals: [String]?
 
     public init(referenceCurrency: String = "PHP", timeZoneID: String? = nil, forecastScope: ForecastScope = .netWorth,
                 forecastHorizonDays: Int = 90, lookbackDays: Int = 365, serverURL: String? = nil) {
@@ -443,5 +448,34 @@ public struct LedgerSnapshot: Codable, Hashable, Sendable {
     public func accountIndex(named name: String) -> Int? {
         let key = name.trimmingCharacters(in: .whitespaces).lowercased()
         return accounts.firstIndex { $0.name.lowercased() == key }
+    }
+}
+
+
+public struct PendingWalletDelete: Codable, Hashable, Identifiable, Sendable {
+    public var id: String
+    /// Wallet document type: records, accounts, budgets, standing-orders, labels.
+    public var documentType: String
+    public var ids: [String]
+    /// For labels: records to strip the label from before deleting it.
+    public var labelRecordIDs: [String]?
+    public var createdAt: Date
+    public var attempts: Int
+
+    public init(id: String = UUID().uuidString, documentType: String, ids: [String], labelRecordIDs: [String]? = nil,
+                createdAt: Date = Date(), attempts: Int = 0) {
+        self.id = id
+        self.documentType = documentType
+        self.ids = ids
+        self.labelRecordIDs = labelRecordIDs
+        self.createdAt = createdAt
+        self.attempts = attempts
+    }
+}
+
+extension LedgerSettings {
+    /// Wallet ids of a type that are waiting to be deleted.
+    public func pendingDeleteIDs(_ documentType: String) -> Set<String> {
+        Set((pendingWalletDeletes ?? []).filter { $0.documentType == documentType }.flatMap(\.ids))
     }
 }

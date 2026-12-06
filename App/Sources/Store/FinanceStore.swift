@@ -286,6 +286,68 @@ final class FinanceStore: ObservableObject {
         }
     }
 
+    // MARK: - Wallet delete queue
+
+    var pendingWalletDeleteCount: Int { (snapshot.settings.pendingWalletDeletes ?? []).reduce(0) { $0 + $1.ids.count } }
+
+    /// Records the deletes, hides the items at once, then tries to send them. Failed sends stay queued and are
+    /// retried on every sync, so a delete made offline still reaches Wallet.
+    func queueWalletDeletes(_ items: [PendingWalletDelete]) {
+        guard !items.isEmpty else { return }
+        mutate { s in s.settings.pendingWalletDeletes = (s.settings.pendingWalletDeletes ?? []) + items }
+        Task { await flushWalletDeletes() }
+    }
+
+    private var flushing = false
+
+    /// Sends queued deletes in order. A refusal from Wallet (e.g. the account is still used by a budget) drops that
+    /// delete and re-syncs so the item comes back; network or server errors keep it for the next try.
+    func flushWalletDeletes(resyncOnRefusal: Bool = true) async {
+        guard !flushing, let token = walletToken, !(snapshot.settings.pendingWalletDeletes ?? []).isEmpty else { return }
+        flushing = true
+        defer { flushing = false }
+        let client = WalletLiveClient(token: token)
+        var done = 0
+        var refused: [String] = []
+        while let item = snapshot.settings.pendingWalletDeletes?.first {
+            do {
+                if item.documentType == "labels", let recs = item.labelRecordIDs, let lid = item.ids.first, !recs.isEmpty {
+                    try await client.removeLabel(lid, fromRecords: recs)
+                }
+                try await client.deleteAll(item.documentType, ids: item.ids)
+                done += item.ids.count
+                mutate { s in s.settings.pendingWalletDeletes?.removeAll { $0.id == item.id } }
+            } catch let e as WalletLiveError {
+                if case .rpc(let msg) = e {
+                    refused.append(msg)
+                    mutate { s in s.settings.pendingWalletDeletes?.removeAll { $0.id == item.id } }
+                    // An account delete depends on its records' delete; drop dependants of a refused item too.
+                    continue
+                }
+                if case .http(let code, _) = e, (400..<500).contains(code), code != 408, code != 429 {
+                    refused.append(e.localizedDescription)
+                    mutate { s in s.settings.pendingWalletDeletes?.removeAll { $0.id == item.id } }
+                    continue
+                }
+                mutate { s in if let i = s.settings.pendingWalletDeletes?.firstIndex(where: { $0.id == item.id }) { s.settings.pendingWalletDeletes?[i].attempts += 1 } }
+                break
+            } catch {
+                // Offline or timed out: keep everything queued, in order.
+                mutate { s in if let i = s.settings.pendingWalletDeletes?.firstIndex(where: { $0.id == item.id }) { s.settings.pendingWalletDeletes?[i].attempts += 1 } }
+                break
+            }
+        }
+        let left = pendingWalletDeleteCount
+        if !refused.isEmpty {
+            banner = Banner(kind: .error, message: "Wallet refused a delete, so the item was restored: \(refused[0])")
+            if resyncOnRefusal { await syncWallet(silent: true) }
+        } else if left > 0 {
+            banner = Banner(kind: .info, message: "Deleted here; \(left) item\(left == 1 ? "" : "s") will be deleted in Wallet when it's reachable.")
+        } else if done > 0 {
+            banner = Banner(kind: .success, message: "Deleted in Wallet too.")
+        }
+    }
+
     func updateTransaction(_ t: LedgerTransaction) {
         if let old = snapshot.transactions.first(where: { $0.id == t.id }), let wid = FinanceStore.walletRecordID(old), walletCan("records.update") {
             let patch = WalletRecordPatch.diff(from: old, to: t, walletID: wid, categoryIDs: snapshot.settings.walletCategoryIDs ?? [:],
@@ -310,11 +372,7 @@ final class FinanceStore: ObservableObject {
             }
             let walletIDs = snapshot.transactions.filter { all.contains($0.id) }.compactMap(FinanceStore.walletRecordID)
             if !walletIDs.isEmpty {
-                walletWrite("Deleted from Wallet.") { c in
-                    for chunk in stride(from: 0, to: walletIDs.count, by: 20) {
-                        try await c.delete("records", ids: Array(walletIDs[chunk..<min(chunk + 20, walletIDs.count)]))
-                    }
-                }
+                queueWalletDeletes([PendingWalletDelete(documentType: "records", ids: walletIDs)])
             }
         }
         mutate { s in s.transactions.removeAll { all.contains($0.id) } }
@@ -332,11 +390,9 @@ final class FinanceStore: ObservableObject {
             for m in snapshot.transactions where m.transferPairID.map(pairs.contains) == true {
                 if let w = FinanceStore.walletRecordID(m) { ids.insert(w) }
             }
-            let recordIDs = Array(ids)
-            walletWrite("Account deleted in Wallet.") { c in
-                if !recordIDs.isEmpty { try await c.deleteAll("records", ids: recordIDs) }
-                try await c.delete("accounts", ids: [wid])
-            }
+            // Records first: Wallet won't delete an account that still has records.
+            queueWalletDeletes((ids.isEmpty ? [] : [PendingWalletDelete(documentType: "records", ids: Array(ids))])
+                               + [PendingWalletDelete(documentType: "accounts", ids: [wid])])
         }
         mutate { s in
             let pairs = Set(s.transactions.filter { $0.accountID == id }.compactMap(\.transferPairID))
@@ -354,10 +410,7 @@ final class FinanceStore: ObservableObject {
     func deleteLabel(_ name: String) {
         if let lid = snapshot.settings.walletLabelIDs?[name], walletCan("labels.delete") {
             let recordIDs = snapshot.transactions.filter { $0.labels.contains(name) }.compactMap(FinanceStore.walletRecordID)
-            walletWrite("Label deleted in Wallet.") { c in
-                if !recordIDs.isEmpty { try await c.removeLabel(lid, fromRecords: recordIDs) }
-                try await c.delete("labels", ids: [lid])
-            }
+            queueWalletDeletes([PendingWalletDelete(documentType: "labels", ids: [lid], labelRecordIDs: recordIDs)])
         }
         mutate { s in
             for i in s.transactions.indices where s.transactions[i].labels.contains(name) { s.transactions[i].labels.removeAll { $0 == name } }
@@ -451,16 +504,23 @@ final class FinanceStore: ObservableObject {
 
     func deleteBudget(_ id: String) {
         if let wid = snapshot.budgets.first(where: { $0.id == id })?.walletID, walletCan("budgets.delete") {
-            walletWrite("Budget deleted in Wallet.") { try await $0.delete("budgets", ids: [wid]) }
+            queueWalletDeletes([PendingWalletDelete(documentType: "budgets", ids: [wid])])
         }
         mutate { $0.budgets.removeAll { $0.id == id } }
     }
     func upsertGoal(_ g: SavingsGoal) { mutate { s in if let i = s.goals.firstIndex(where: { $0.id == g.id }) { s.goals[i] = g } else { s.goals.append(g) } } }
-    func deleteGoal(_ id: String) { mutate { $0.goals.removeAll { $0.id == id } } }
+    func deleteGoal(_ id: String) {
+        let wid = snapshot.goals.first { $0.id == id }?.walletID
+        mutate { s in
+            s.goals.removeAll { $0.id == id }
+            // Wallet's API can't delete goals; remember the choice so syncs don't bring it back.
+            if let wid { s.settings.hiddenWalletGoals = Array(Set((s.settings.hiddenWalletGoals ?? []) + [wid])) }
+        }
+    }
     func upsertPlanned(_ p: PlannedPayment) { mutate { s in if let i = s.plannedPayments.firstIndex(where: { $0.id == p.id }) { s.plannedPayments[i] = p } else { s.plannedPayments.append(p) } } }
     func deletePlanned(_ id: String) {
         if let wid = snapshot.plannedPayments.first(where: { $0.id == id })?.walletID, walletCan("standingOrders.delete") {
-            walletWrite("Planned payment deleted in Wallet.") { try await $0.delete("standing-orders", ids: [wid]) }
+            queueWalletDeletes([PendingWalletDelete(documentType: "standing-orders", ids: [wid])])
         }
         mutate { $0.plannedPayments.removeAll { $0.id == id } } }
 
@@ -528,6 +588,7 @@ final class FinanceStore: ObservableObject {
             if !silent && walletToken == nil { banner = Banner(kind: .error, message: WalletLiveError.noToken.localizedDescription) }
             return
         }
+        await flushWalletDeletes(resyncOnRefusal: false)
         walletSyncing = true
         walletProgress = "Reading accounts…"
         defer { walletSyncing = false; walletProgress = nil }
@@ -545,8 +606,9 @@ final class FinanceStore: ObservableObject {
             snapshot = snap
             persist()
             recompute()
-            if !silent || s.removed > 0 {
-                banner = Banner(kind: .success, message: "Wallet synced: \(s.accounts) accounts, \(s.records) records with live balances.")
+            if !silent || s.removed > 0 || s.removedAccounts > 0 {
+                banner = Banner(kind: .success, message: "Wallet synced: \(s.accounts) accounts, \(s.records) records with live balances."
+                                + (s.removedAccounts > 0 ? " Removed \(s.removedAccounts) account\(s.removedAccounts == 1 ? "" : "s") deleted in Wallet." : ""))
             }
         } catch {
             mutate { s in

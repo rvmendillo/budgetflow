@@ -20,6 +20,14 @@ struct WalletLiveView: View {
             } footer: {
                 Text("Create a read-only token at web.budgetbakers.com/settings/mcp-server. It is stored in this iPhone's Keychain and sent only to mcp.wallet.budgetbakers.com.")
             }
+            if store.pendingWalletDeleteCount > 0 {
+                Section {
+                    Label("\(store.pendingWalletDeleteCount) delete\(store.pendingWalletDeleteCount == 1 ? "" : "s") waiting to reach Wallet", systemImage: "clock.arrow.circlepath")
+                    Button("Retry now") { Task { await store.flushWalletDeletes() } }
+                } footer: {
+                    Text("Deleted items stay hidden here and are sent to Wallet on the next sync.")
+                }
+            }
             Section {
                 Button {
                     Task { await store.syncWallet() }
