@@ -131,6 +131,12 @@ struct BudgetEditor: View {
             Form {
                 TextField("Name", text: $budget.name)
                 TextField("Limit", text: $limitText).keyboardType(.decimalPad)
+                if budget.walletID != nil {
+                    Text(store.canEditWalletBudgets
+                         ? "This budget lives in Wallet. Saving sends the new name and limit to Wallet (period and categories are changed in the Wallet app)."
+                         : "This budget lives in Wallet and your token can only read it. Enable budgets.update at web.budgetbakers.com/settings/mcp-server to edit it here.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                } else {
                 Picker("Period", selection: $budget.period) {
                     ForEach(BudgetPeriod.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
@@ -144,6 +150,7 @@ struct BudgetEditor: View {
                         }))
                     }
                 }
+                }
             }
             .navigationTitle(budget.name.isEmpty ? "New budget" : budget.name)
             .navigationBarTitleDisplayMode(.inline)
@@ -154,10 +161,15 @@ struct BudgetEditor: View {
                     Button("Save") {
                         budget.limit = ValueParsers.parseDecimal(limitText)?.magnitudeValue ?? 0
                         if budget.name.isEmpty { budget.name = budget.categories.first ?? "All spending" }
-                        store.upsertBudget(budget)
+                        if budget.walletID != nil {
+                            let b = budget
+                            Task { await store.saveWalletBudget(b) }
+                        } else {
+                            store.upsertBudget(budget)
+                        }
                         dismiss()
                     }
-                    .disabled((ValueParsers.parseDecimal(limitText) ?? 0) <= 0)
+                    .disabled((ValueParsers.parseDecimal(limitText) ?? 0) <= 0 || (budget.walletID != nil && !store.canEditWalletBudgets))
                 }
             }
         }

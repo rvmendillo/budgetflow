@@ -11,6 +11,7 @@ struct RecordsView: View {
     @State private var search = ""
     @State private var filter: RecordFilter = .all
     @State private var accountID: String? = nil
+    @State private var label: String? = nil
     @State private var editing: LedgerTransaction?
     @State private var adding = false
     @State private var limit = 300
@@ -27,6 +28,12 @@ struct RecordsView: View {
                     Picker("Account", selection: $accountID) {
                         Text("All accounts").tag(String?.none)
                         ForEach(store.snapshot.accounts) { a in Text(a.name).tag(Optional(a.id)) }
+                    }
+                    if !store.allLabels.isEmpty {
+                        Picker("Label", selection: $label) {
+                            Text("Any label").tag(String?.none)
+                            ForEach(store.allLabels, id: \.self) { l in Text("#" + l).tag(Optional(l)) }
+                        }
                     }
                     let total = rows.reduce(0.0) { $0 + $1.refValue }
                     LabeledContent("\(rows.count) records", value: Fmt.signedMoney(total, code: store.currency))
@@ -74,6 +81,7 @@ struct RecordsView: View {
         let q = search.trimmingCharacters(in: .whitespaces).lowercased()
         return store.snapshot.transactions.filter { t in
             if let accountID, t.accountID != accountID { return false }
+            if let label, !t.labels.contains(label) { return false }
             switch filter {
             case .all: break
             case .income: if t.flowClass != .income { return false }

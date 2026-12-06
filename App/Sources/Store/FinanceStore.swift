@@ -260,6 +260,7 @@ final class FinanceStore: ObservableObject {
                                   paymentType: "Manual", source: .manual)
         mutate { s in
             s.transactions.append(t)
+            RecordRules.apply(s.ruleList, to: &s.transactions)
             s.transactions = TransferPairing.pair(s.transactions)
             s.transactions.sort { $0.date > $1.date }
         }
@@ -295,6 +296,52 @@ final class FinanceStore: ObservableObject {
     // MARK: - Plans
 
     func upsertBudget(_ b: Budget) { mutate { s in if let i = s.budgets.firstIndex(where: { $0.id == b.id }) { s.budgets[i] = b } else { s.budgets.append(b) } } }
+    // MARK: - Debts, shopping lists, rules
+
+    func upsertDebt(_ d: Debt) {
+        mutate { s in if let i = s.debtList.firstIndex(where: { $0.id == d.id }) { s.debtList[i] = d } else { s.debtList.append(d) } }
+    }
+    func deleteDebt(_ id: String) { mutate { $0.debtList.removeAll { $0.id == id } } }
+
+    func upsertShoppingList(_ l: ShoppingList) {
+        mutate { s in if let i = s.shoppingListsAll.firstIndex(where: { $0.id == l.id }) { s.shoppingListsAll[i] = l } else { s.shoppingListsAll.append(l) } }
+    }
+    func deleteShoppingList(_ id: String) { mutate { $0.shoppingListsAll.removeAll { $0.id == id } } }
+
+    func upsertRule(_ r: RecordRule) {
+        mutate { s in if let i = s.ruleList.firstIndex(where: { $0.id == r.id }) { s.ruleList[i] = r } else { s.ruleList.append(r) } }
+    }
+    func deleteRule(_ id: String) { mutate { $0.ruleList.removeAll { $0.id == id } } }
+    func moveRules(from: IndexSet, to: Int) { mutate { $0.ruleList.move(fromOffsets: from, toOffset: to) } }
+
+    /// Runs every rule over all records now; returns how many changed.
+    @discardableResult
+    func runRules() -> Int {
+        var n = 0
+        mutate { s in n = RecordRules.apply(s.ruleList, to: &s.transactions) }
+        banner = Banner(kind: .success, message: n == 0 ? "No records needed changes." : "Rules updated \(n) records.")
+        return n
+    }
+
+    var allLabels: [String] {
+        Array(Set(snapshot.transactions.flatMap(\.labels)).union((snapshot.settings.labelColors ?? [:]).keys)).sorted()
+    }
+
+    var canEditWalletBudgets: Bool { walletToken != nil && snapshot.settings.walletScopes?.contains("budgets.update") == true }
+
+    /// Sends a Wallet budget's new name/limit to Wallet, then re-syncs.
+    func saveWalletBudget(_ b: Budget) async {
+        guard let token = walletToken, let id = b.walletID else { return }
+        do {
+            try await WalletLiveClient(token: token).patchBudget(id: id, name: b.name, limit: b.limit.doubleValue)
+            upsertBudget(b)
+            await syncWallet(silent: true)
+            banner = Banner(kind: .success, message: "Budget updated in Wallet.")
+        } catch {
+            banner = Banner(kind: .error, message: "Wallet didn't accept the change: \(error.localizedDescription)")
+        }
+    }
+
     func deleteBudget(_ id: String) { mutate { $0.budgets.removeAll { $0.id == id } } }
     func upsertGoal(_ g: SavingsGoal) { mutate { s in if let i = s.goals.firstIndex(where: { $0.id == g.id }) { s.goals[i] = g } else { s.goals.append(g) } } }
     func deleteGoal(_ id: String) { mutate { $0.goals.removeAll { $0.id == id } } }
@@ -378,6 +425,7 @@ final class FinanceStore: ObservableObject {
             let s = WalletLiveMerger.merge(accounts: accounts, records: records, baseCurrency: snap.settings.referenceCurrency, into: &snap)
             walletProgress = "Reading budgets, goals and planned payments…"
             if let extras = try? await client.extras() { WalletExtrasMerger.apply(extras, into: &snap) }
+            RecordRules.apply(snap.ruleList, to: &snap.transactions)
             snapshot = snap
             persist()
             recompute()

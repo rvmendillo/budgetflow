@@ -416,6 +416,10 @@ public struct LedgerSnapshot: Codable, Hashable, Sendable {
     public var plannedPayments: [PlannedPayment]
     public var bankLinks: [BankLink]
     public var settings: LedgerSettings
+    // Optional so ledgers saved by older versions still load.
+    public var debts: [Debt]?
+    public var shoppingLists: [ShoppingList]?
+    public var recordRules: [RecordRule]?
 
     public init(accounts: [FinanceAccount] = [], transactions: [LedgerTransaction] = [],
                 imports: [ImportReceipt] = [], budgets: [Budget] = [], goals: [SavingsGoal] = [],

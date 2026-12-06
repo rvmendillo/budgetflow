@@ -154,6 +154,17 @@ extension WalletLiveClient {
         return x
     }
 
+    /// Renames a Wallet budget and/or sets a new uniform limit (needs budgets.update).
+    public func patchBudget(id: String, name: String?, limit: Double?) async throws {
+        var b: [String: Any] = ["id": id]
+        if let name { b["name"] = String(name.prefix(80)) }
+        if let limit { b["resetLimit"] = limit }
+        let res = try await call("patch_budgets", ["budgets": [b], "returnData": false])
+        if let failed = (res["results"] as? [[String: Any]])?.first(where: { ($0["success"] as? Bool) == false }) {
+            throw WalletLiveError.rpc((failed["error"] as? [String: Any])?["message"] as? String ?? "budget not updated")
+        }
+    }
+
     /// Creates records in Wallet (needs records.create). Returns the ids Wallet assigned.
     public func createRecords(_ records: [WalletNewRecord]) async throws -> [String] {
         let res = try await call("create_records", ["records": records.map(\.json), "returnData": false])
