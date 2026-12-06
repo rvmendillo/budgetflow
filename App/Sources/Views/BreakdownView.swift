@@ -52,11 +52,9 @@ struct BreakdownView: View {
                 let spent = rows.filter { $0.spent > 0 }
                 if !spent.isEmpty {
                     Section {
-                        Chart(spent.prefix(8)) { r in
-                            SectorMark(angle: .value("Spent", r.spent), innerRadius: .ratio(0.6), angularInset: 1)
-                                .foregroundStyle(by: .value("Group", title(r.key)))
+                        RankedBars(items: spent.map { .init(name: title($0.key), value: $0.spent) }, limit: 5) {
+                            Fmt.money($0, code: store.currency)
                         }
-                        .frame(height: 200)
                     }
                 }
                 Section {

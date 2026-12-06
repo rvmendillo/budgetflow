@@ -66,7 +66,7 @@ struct LandscapeDashboard: View {
                 }
                 ForEach(Array(history)) { h in
                     LineMark(x: .value("Day", h.day.chartDate), y: .value("Balance", h.balance), series: .value("S", "Recorded"))
-                        .foregroundStyle(Brand.indigo)
+                        .foregroundStyle(Color.gray)
                 }
                 ForEach(f.points) { p in
                     LineMark(x: .value("Day", p.day.chartDate), y: .value("Balance", p.center), series: .value("S", "Forecast"))
@@ -75,7 +75,8 @@ struct LandscapeDashboard: View {
                 }
                 RuleMark(x: .value("Today", f.origin.chartDate)).foregroundStyle(.secondary.opacity(0.5))
             }
-            .chartYAxis { AxisMarks { v in AxisGridLine(); AxisValueLabel { if let d = v.as(Double.self) { Text(Fmt.compact(d)) } } } }
+            .simpleMoneyAxis(code: store.currency)
+            .simpleDateAxis(days: history.count + f.points.count)
             if let end = f.end {
                 Text("In \(f.points.count) days: \(Fmt.money(end.center, code: store.currency)) (range \(Fmt.money(end.lower, code: store.currency)) – \(Fmt.money(end.upper, code: store.currency)))")
                     .font(.caption2).foregroundStyle(.secondary)
@@ -86,33 +87,18 @@ struct LandscapeDashboard: View {
     }
 
     @ViewBuilder private func categoryChart(_ report: InsightReport) -> some View {
-        let slices = Array(report.categoriesThisMonth.prefix(6))
+        let slices = report.categoriesThisMonth
         if slices.isEmpty {
             Text("No spending yet this month.").font(.caption).foregroundStyle(.secondary)
         } else {
-            HStack {
-                Chart(slices) { s in
-                    SectorMark(angle: .value("Spent", s.total), innerRadius: .ratio(0.6), angularInset: 1)
-                        .foregroundStyle(by: .value("Group", s.group))
-                }
-                .chartLegend(.hidden)
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(slices) { s in
-                        HStack {
-                            Text(s.group).lineLimit(1)
-                            Spacer()
-                            Text(Fmt.compact(s.total)).monospacedDigit()
-                        }
-                        .font(.caption2)
-                    }
-                }
-                .frame(maxWidth: 150)
+            RankedBars(items: report.categoriesThisMonth.map { .init(name: $0.group, value: $0.total) }, limit: 4) {
+                Fmt.compact($0, code: store.currency)
             }
         }
     }
 
     private func monthlyChart(_ report: InsightReport) -> some View {
-        let months = Array(report.months.suffix(12))
+        let months = Array(report.months.suffix(6))
         return Chart {
             ForEach(months) { m in
                 BarMark(x: .value("Month", m.month.dayNumber.chartDate, unit: .month), y: .value("Amount", m.income))
@@ -124,9 +110,9 @@ struct LandscapeDashboard: View {
             }
         }
         .chartForegroundStyleScale(["Income": Brand.income, "Spending": Brand.expense])
-        .chartYAxis { AxisMarks { v in AxisGridLine(); AxisValueLabel { if let d = v.as(Double.self) { Text(Fmt.compact(d)) } } } }
-        .chartXAxis { AxisMarks(values: .stride(by: .month, count: 2)) { _ in AxisValueLabel(format: .dateTime.month(.abbreviated)) } }
-        .chartLegend(position: .top, alignment: .trailing)
+        .simpleMoneyAxis(code: store.currency)
+        .chartXAxis { AxisMarks(values: .stride(by: .month)) { _ in AxisValueLabel(format: .dateTime.month(.abbreviated)) } }
+        .chartLegend(position: .top, alignment: .leading)
     }
 
     @ViewBuilder private func upcoming(_ r: FinancialReview) -> some View {

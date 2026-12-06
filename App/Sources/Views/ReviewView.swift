@@ -98,13 +98,6 @@ struct ReviewView: View {
                     let rows: [(String, Double, Double, Color)] = [
                         ("Needs", s.needs, 0.5, Brand.indigo), ("Wants", s.wants, 0.3, Brand.warning),
                         ("Saved", s.saved, 0.2, Brand.income)] + (s.unclassified > 0 ? [("Not classified", s.unclassified, 0, Color.secondary)] : [])
-                    Chart(rows, id: \.0) { row in
-                        BarMark(x: .value("Share", max(0, row.1 / s.income)), y: .value("", "Actual"))
-                            .foregroundStyle(row.3)
-                    }
-                    .chartXAxis { AxisMarks(format: Fmt.percentAxis) }
-                    .chartLegend(.hidden)
-                    .frame(height: 50)
                     ForEach(rows, id: \.0) { row in
                         HStack {
                             Circle().fill(row.3).frame(width: 8, height: 8)

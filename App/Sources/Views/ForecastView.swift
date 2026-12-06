@@ -179,7 +179,8 @@ struct ForecastChartCard: View {
                 }
             }
             .chartXSelection(value: $selected)
-            .chartYAxis { AxisMarks { v in AxisGridLine(); AxisValueLabel { if let d = v.as(Double.self) { Text(Fmt.compact(d, code: store.currency)) } } } }
+            .simpleMoneyAxis(code: store.currency)
+            .simpleDateAxis(days: history.count + points.count)
             .frame(height: 260)
             if let sel = selectedPoint {
                 HStack {

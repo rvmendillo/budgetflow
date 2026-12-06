@@ -38,7 +38,7 @@ struct CashFlowCard: View {
     struct Bar: Identifiable { let id: String; let month: Date; let kind: String; let value: Double }
 
     var body: some View {
-        let months = Array(report.months.suffix(12))
+        let months = Array(report.months.suffix(6))
         let bars = months.flatMap { m -> [Bar] in
             let d = m.month.dayNumber.chartDate
             return [Bar(id: m.id + "i", month: d, kind: "Income", value: m.income),
@@ -52,16 +52,17 @@ struct CashFlowCard: View {
                         .foregroundStyle(by: .value("Kind", b.kind))
                         .position(by: .value("Kind", b.kind))
                 }
-                ForEach(months) { m in
-                    LineMark(x: .value("Month", m.month.dayNumber.chartDate, unit: .month), y: .value("Net", m.net))
-                        .foregroundStyle(Brand.indigo)
-                        .symbol(.circle)
-                }
             }
             .chartForegroundStyleScale(["Income": Brand.income, "Spending": Brand.expense])
-            .chartYAxis { AxisMarks { v in AxisGridLine(); AxisValueLabel { if let d = v.as(Double.self) { Text(Fmt.compact(d, code: store.currency)) } } } }
-            .frame(height: 200)
-            Text("12 calendar months through the latest record; the final month may be partial. Transfers are excluded; the line is net cash flow.")
+            .chartLegend(position: .top, alignment: .leading)
+            .simpleMoneyAxis(code: store.currency)
+            .chartXAxis { AxisMarks(values: .stride(by: .month)) { _ in AxisValueLabel(format: .dateTime.month(.abbreviated)) } }
+            .frame(height: 180)
+            if let m = months.last {
+                Text("\(m.month.dayNumber.chartDate.formatted(.dateTime.month(.wide))): \(m.net >= 0 ? "saved" : "overspent") \(Fmt.money(abs(m.net), code: store.currency))")
+                    .font(.subheadline.weight(.medium)).foregroundStyle(m.net >= 0 ? Brand.income : Brand.expense)
+            }
+            Text("Last 6 months; the latest may be partial. Transfers are excluded.")
                 .font(.caption2).foregroundStyle(.secondary)
         }
     }
@@ -79,18 +80,12 @@ struct SavingsRateCard: View {
                     LineMark(x: .value("Day", p.day.chartDate), y: .value("Rate", clamp(p.rolling30)), series: .value("Window", "30-day"))
                         .foregroundStyle(by: .value("Window", "30-day"))
                 }
-                ForEach(points.filter { $0.ewma != nil }) { p in
-                    LineMark(x: .value("Day", p.day.chartDate), y: .value("Rate", clamp(p.ewma)), series: .value("Window", "Momentum (EWMA)"))
-                        .foregroundStyle(by: .value("Window", "Momentum (EWMA)"))
-                }
-                ForEach(points.filter { $0.rolling90 != nil }) { p in
-                    LineMark(x: .value("Day", p.day.chartDate), y: .value("Rate", clamp(p.rolling90)), series: .value("Window", "90-day"))
-                        .foregroundStyle(by: .value("Window", "90-day"))
-                }
                 RuleMark(y: .value("Zero", 0)).foregroundStyle(Color.gray.opacity(0.4))
             }
-            .chartForegroundStyleScale(["30-day": Brand.teal, "Momentum (EWMA)": Brand.indigo, "90-day": Brand.warning])
-            .chartYAxis { AxisMarks(format: Fmt.percentAxis) }
+            .chartForegroundStyleScale(["30-day": Brand.teal])
+            .chartLegend(.hidden)
+            .simplePercentAxis()
+            .simpleDateAxis(days: points.count)
             .frame(height: 190)
             HStack {
                 metric("30-day", points.last?.rolling30)
@@ -133,13 +128,6 @@ struct CategoryCard: View {
             if slices.isEmpty {
                 Text("No expenses in the latest recorded window.").font(.callout).foregroundStyle(.secondary)
             } else {
-                Chart(slices) { s in
-                    SectorMark(angle: .value("Amount", s.total), innerRadius: .ratio(0.62), angularInset: 1.5)
-                        .foregroundStyle(by: .value("Group", s.group))
-                        .cornerRadius(3)
-                }
-                .chartLegend(.hidden)
-                .frame(height: 180)
                 ForEach(slices) { s in
                     DisclosureGroup {
                         ForEach(s.leaves) { leaf in
