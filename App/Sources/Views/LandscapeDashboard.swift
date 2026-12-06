@@ -10,48 +10,58 @@ struct LandscapeDashboard: View {
         GeometryReader { geo in
             ScrollView {
                 if let report = store.report {
-                    let review = ReviewEngine.review(snapshot: store.snapshot, report: report, budgets: store.budgetStatuses(), today: store.clock.today())
-                    let tileWidth = (geo.size.width - 16 * 2 - 12 * 3) / 4
-                    VStack(spacing: 12) {
-                        HStack(spacing: 12) {
-                            Tile(title: "Net worth", value: Fmt.money(report.netWorth, code: store.currency),
-                                 detail: "Liquid \(Fmt.money(report.liquid, code: store.currency))")
-                                .frame(width: tileWidth)
-                            Tile(title: "Health", value: "\(Int(review.score.rounded()))/100", detail: review.grade,
-                                 tint: review.score >= 70 ? Brand.income : review.score >= 45 ? Brand.warning : Brand.expense)
-                                .frame(width: tileWidth)
-                            Tile(title: "Last 30 days", value: Fmt.signedMoney(report.last30Income - report.last30Expense, code: store.currency),
-                                 detail: "In \(Fmt.money(report.last30Income, code: store.currency)) · out \(Fmt.money(report.last30Expense, code: store.currency))")
-                                .frame(width: tileWidth)
-                            Tile(title: "Savings rate", value: Fmt.percent(report.last30SavingsRate),
-                                 detail: report.spendingChange.map { "Spending \($0 >= 0 ? "+" : "")\(Fmt.percent($0)) vs prior 30" } ?? " ")
-                                .frame(width: tileWidth)
-                        }
-                        HStack(alignment: .top, spacing: 12) {
-                            Panel(title: "Balance & forecast") { forecastChart }
-                                .frame(width: (geo.size.width - 44) * 0.6)
-                            Panel(title: "Spending this month") { categoryChart(report) }
-                        }
-                        .frame(height: 230)
-                        HStack(alignment: .top, spacing: 12) {
-                            Panel(title: "Income vs spending, by month") { monthlyChart(report) }
-                                .frame(width: (geo.size.width - 44) * 0.6)
-                            Panel(title: "Next 30 days") { upcoming(review) }
-                        }
-                        .frame(height: 210)
-                        HStack(alignment: .top, spacing: 12) {
-                            Panel(title: "Budgets") { budgets }
-                            Panel(title: "What stands out") { insights(review) }
-                        }
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 8)
+                    dashboard(report: report, width: geo.size.width)
                 } else {
                     ProgressView("Analyzing…").frame(maxWidth: .infinity, minHeight: geo.size.height)
                 }
             }
         }
         .background(Color(.systemGroupedBackground))
+    }
+
+    private func dashboard(report: InsightReport, width: CGFloat) -> some View {
+        let review: FinancialReview = ReviewEngine.review(snapshot: store.snapshot, report: report,
+                                                          budgets: store.budgetStatuses(), today: store.clock.today())
+        let wide: CGFloat = (width - 44) * 0.6
+        return VStack(spacing: 12) {
+            tiles(report: report, review: review, width: width)
+            HStack(alignment: .top, spacing: 12) {
+                Panel(title: "Balance & forecast") { forecastChart }.frame(width: wide)
+                Panel(title: "Spending this month") { categoryChart(report) }
+            }
+            .frame(height: 230)
+            HStack(alignment: .top, spacing: 12) {
+                Panel(title: "Income vs spending, by month") { monthlyChart(report) }.frame(width: wide)
+                Panel(title: "Next 30 days") { upcoming(review) }
+            }
+            .frame(height: 210)
+            HStack(alignment: .top, spacing: 12) {
+                Panel(title: "Budgets") { budgets }
+                Panel(title: "What stands out") { insights(review) }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+    }
+
+    private func tiles(report: InsightReport, review: FinancialReview, width: CGFloat) -> some View {
+        let w: CGFloat = (width - 32 - 36) / 4
+        let code = store.currency
+        let net: Double = report.last30Income - report.last30Expense
+        let flow: String = "In " + Fmt.money(report.last30Income, code: code) + " · out " + Fmt.money(report.last30Expense, code: code)
+        var trend = " "
+        if let c = report.spendingChange { trend = "Spending " + (c >= 0 ? "+" : "") + Fmt.percent(c) + " vs prior 30" }
+        let tint: Color = review.score >= 70 ? Brand.income : (review.score >= 45 ? Brand.warning : Brand.expense)
+        return HStack(spacing: 12) {
+            Tile(title: "Net worth", value: Fmt.money(report.netWorth, code: code), detail: "Liquid " + Fmt.money(report.liquid, code: code))
+                .frame(width: w)
+            Tile(title: "Health", value: "\(Int(review.score.rounded()))/100", detail: review.grade, tint: tint)
+                .frame(width: w)
+            Tile(title: "Last 30 days", value: Fmt.signedMoney(net, code: code), detail: flow)
+                .frame(width: w)
+            Tile(title: "Savings rate", value: Fmt.percent(report.last30SavingsRate), detail: trend)
+                .frame(width: w)
+        }
     }
 
     // MARK: - Panels
