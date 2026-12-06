@@ -26,6 +26,12 @@ enum Fmt {
     }
 
     /// ₱358K, ₱1.24M — for chart axes and tight spaces.
+    /// 1.2K, 3.4M without a currency — for chart axes.
+    static func compact(_ value: Double) -> String {
+        guard value.isFinite else { return "—" }
+        return value.formatted(.number.notation(.compactName).precision(.significantDigits(1...3)))
+    }
+
     static func compact(_ value: Double, code: String) -> String {
         guard value.isFinite else { return "—" }
         let sign = value < 0 ? "−" : ""

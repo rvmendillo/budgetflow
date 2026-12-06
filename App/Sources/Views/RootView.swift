@@ -8,8 +8,17 @@ enum AppTab: Hashable {
 struct RootView: View {
     @EnvironmentObject private var store: FinanceStore
     @State private var tab: AppTab = .home
+    @Environment(\.verticalSizeClass) private var verticalSize
 
     var body: some View {
+        if verticalSize == .compact && store.hasData && store.pendingImport == nil {
+            LandscapeDashboard()
+        } else {
+            tabs
+        }
+    }
+
+    private var tabs: some View {
         TabView(selection: $tab) {
             HomeView(selectTab: { tab = $0 })
                 .tabItem { Label("Home", systemImage: "house.fill") }
