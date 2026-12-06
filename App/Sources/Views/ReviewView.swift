@@ -102,7 +102,7 @@ struct ReviewView: View {
                         BarMark(x: .value("Share", max(0, row.1 / s.income)), y: .value("", "Actual"))
                             .foregroundStyle(row.3)
                     }
-                    .chartXAxis { AxisMarks(format: .percent) }
+                    .chartXAxis { AxisMarks(format: Fmt.percentAxis) }
                     .chartLegend(.hidden)
                     .frame(height: 50)
                     ForEach(rows, id: \.0) { row in
