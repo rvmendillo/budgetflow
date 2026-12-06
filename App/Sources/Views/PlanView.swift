@@ -125,6 +125,11 @@ struct BudgetEditor: View {
     @Environment(\.dismiss) private var dismiss
     @State var budget: Budget
     @State private var limitText = ""
+    @State private var inWallet = true
+
+    private var walletCategories: [String] { (store.snapshot.settings.walletCategoryIDs ?? [:]).keys.sorted() }
+    private var creatingInWallet: Bool { budget.walletID == nil && inWallet && store.walletCan("budgets.create") && !walletCategories.isEmpty
+        && !store.snapshot.budgets.contains { $0.id == budget.id } }
 
     var body: some View {
         NavigationStack {
@@ -137,18 +142,31 @@ struct BudgetEditor: View {
                          : "This budget lives in Wallet and your token can only read it. Enable budgets.update at web.budgetbakers.com/settings/mcp-server to edit it here.")
                         .font(.footnote).foregroundStyle(.secondary)
                 } else {
+                if store.walletCan("budgets.create") && !store.snapshot.budgets.contains(where: { $0.id == budget.id }) {
+                    Toggle("Create in Wallet", isOn: $inWallet)
+                }
                 Picker("Period", selection: $budget.period) {
                     ForEach(BudgetPeriod.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
-                if budget.period == .monthly {
+                if budget.period == .monthly && !creatingInWallet {
                     Stepper("Cycle starts on day \(budget.cycleStartDay)", value: $budget.cycleStartDay, in: 1...28)
                 }
+                if creatingInWallet {
+                    Section("Wallet categories (none = all spending)") {
+                        ForEach(walletCategories, id: \.self) { c in
+                            Toggle(c, isOn: Binding(get: { budget.categories.contains(c) }, set: { on in
+                                if on { budget.categories.append(c) } else { budget.categories.removeAll { $0 == c } }
+                            }))
+                        }
+                    }
+                } else {
                 Section("Categories (none = all spending)") {
                     ForEach(CategoryTaxonomy.groups.map(\.group).filter { $0 != CategoryTaxonomy.incomeGroup && $0 != CategoryTaxonomy.transferGroup }, id: \.self) { g in
                         Toggle(g, isOn: Binding(get: { budget.categories.contains(g) }, set: { on in
                             if on { budget.categories.append(g) } else { budget.categories.removeAll { $0 == g } }
                         }))
                     }
+                }
                 }
                 }
             }
@@ -164,6 +182,9 @@ struct BudgetEditor: View {
                         if budget.walletID != nil {
                             let b = budget
                             Task { await store.saveWalletBudget(b) }
+                        } else if creatingInWallet {
+                            let b = budget
+                            Task { await store.createWalletBudget(b) }
                         } else {
                             store.upsertBudget(budget)
                         }

@@ -15,6 +15,7 @@ struct RecordsView: View {
     @State private var editing: LedgerTransaction?
     @State private var adding = false
     @State private var limit = 300
+    @State private var pendingDelete: Set<String>?
 
     var body: some View {
         NavigationStack {
@@ -46,8 +47,13 @@ struct RecordsView: View {
                                 .buttonStyle(.plain)
                         }
                         .onDelete { offsets in
-                            let ids = Set(offsets.map { group.items[$0].id })
-                            store.deleteTransactions(ids: ids)
+                            let items = offsets.map { group.items[$0] }
+                            let ids = Set(items.map(\.id))
+                            if store.walletCan("records.delete") && items.contains(where: { FinanceStore.walletRecordID($0) != nil }) {
+                                pendingDelete = ids
+                            } else {
+                                store.deleteTransactions(ids: ids)
+                            }
                         }
                     }
                 }
@@ -74,6 +80,13 @@ struct RecordsView: View {
             }
             .sheet(item: $editing) { t in RecordEditorView(transaction: t) }
             .sheet(isPresented: $adding) { NewRecordView() }
+            .confirmationDialog("Delete from Wallet too? This can't be undone, and a transfer's other side is deleted with it.",
+                                isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }), titleVisibility: .visible) {
+                Button("Delete in Wallet", role: .destructive) {
+                    if let ids = pendingDelete { store.deleteTransactions(ids: ids) }
+                    pendingDelete = nil
+                }
+            }
         }
     }
 
@@ -203,7 +216,27 @@ struct RecordEditorView: View {
                     }
                     TextField("Note", text: $transaction.note, axis: .vertical)
                     TextField("Payee", text: $transaction.payee)
-                    Toggle("Transfer between my accounts", isOn: $transaction.isTransfer)
+                    if isWallet {
+                        DatePicker("Date", selection: $transaction.date)
+                        TextField("Amount", text: $amountText).keyboardType(.numbersAndPunctuation)
+                    } else {
+                        Toggle("Transfer between my accounts", isOn: $transaction.isTransfer)
+                    }
+                }
+                if !store.allLabels.isEmpty {
+                    Section("Labels") {
+                        ForEach(store.allLabels, id: \.self) { l in
+                            Toggle("#" + l, isOn: Binding(get: { transaction.labels.contains(l) }, set: { on in
+                                if on { transaction.labels.append(l) } else { transaction.labels.removeAll { $0 == l } }
+                            }))
+                        }
+                    }
+                }
+                if isWallet {
+                    Section {
+                        Text(store.walletCan("records.update") ? "Changes are saved to Wallet too." : "This record comes from Wallet; edits here are replaced on the next sync.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
                 }
                 if transaction.source == .walletCSV {
                     Section {
@@ -212,19 +245,33 @@ struct RecordEditorView: View {
                     }
                 }
             }
+            .onAppear { amountText = NSDecimalNumber(decimal: transaction.amount).stringValue }
             .navigationTitle("Edit record")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { store.updateTransaction(transaction); dismiss() }
+                    Button("Save") {
+                        if isWallet, let v = ValueParsers.parseDecimal(amountText), v != transaction.amount {
+                            let ratio = transaction.amount == 0 ? 1 : transaction.refAmount / transaction.amount
+                            transaction.amount = v
+                            transaction.refAmount = (v * ratio).rounded(scale: 2)
+                        }
+                        store.updateTransaction(transaction)
+                        dismiss()
+                    }
                 }
             }
         }
     }
 
+    @State private var amountText = ""
+
+    private var isWallet: Bool { FinanceStore.walletRecordID(transaction) != nil }
+
     private var categories: [String] {
-        var c = CategoryCatalog.all
+        let wallet = (store.snapshot.settings.walletCategoryIDs ?? [:]).keys.sorted()
+        var c = wallet.isEmpty ? CategoryCatalog.all : wallet
         if !c.contains(transaction.category) { c.insert(transaction.category, at: 0) }
         return c
     }
@@ -233,7 +280,7 @@ struct RecordEditorView: View {
         switch transaction.source {
         case .walletCSV: return "Wallet CSV import"
         case .genericCSV: return "CSV import"
-        case .bank: return "Bank sync"
+        case .bank: return isWallet ? "Wallet live sync" : "Bank sync"
         case .manual: return "Added in BudgetFlow"
         }
     }

@@ -266,7 +266,32 @@ final class FinanceStore: ObservableObject {
         }
     }
 
+    func walletCan(_ scope: String) -> Bool { walletToken != nil && snapshot.settings.walletScopes?.contains(scope) == true }
+
+    static func walletRecordID(_ t: LedgerTransaction) -> String? {
+        t.source == .bank && t.importID == WalletLiveMerger.linkID && t.id.hasPrefix("wl-") ? String(t.id.dropFirst(3)) : nil
+    }
+
+    /// Runs a Wallet write; on failure re-syncs so the ledger matches Wallet again and shows why.
+    private func walletWrite(_ success: String, _ op: @escaping (WalletLiveClient) async throws -> Void) {
+        guard let token = walletToken else { return }
+        Task {
+            do {
+                try await op(WalletLiveClient(token: token))
+                banner = Banner(kind: .success, message: success)
+            } catch {
+                banner = Banner(kind: .error, message: "Wallet didn't accept the change: \(error.localizedDescription)")
+                await syncWallet(silent: true)
+            }
+        }
+    }
+
     func updateTransaction(_ t: LedgerTransaction) {
+        if let old = snapshot.transactions.first(where: { $0.id == t.id }), let wid = FinanceStore.walletRecordID(old), walletCan("records.update") {
+            let patch = WalletRecordPatch.diff(from: old, to: t, walletID: wid, categoryIDs: snapshot.settings.walletCategoryIDs ?? [:],
+                                               labelIDs: snapshot.settings.walletLabelIDs ?? [:])
+            if !patch.isEmpty { walletWrite("Saved to Wallet.") { try await $0.patchRecord(patch) } }
+        }
         mutate { s in
             if let i = s.transactions.firstIndex(where: { $0.id == t.id }) { s.transactions[i] = t }
             s.transactions = TransferPairing.pair(s.transactions)
@@ -274,7 +299,25 @@ final class FinanceStore: ObservableObject {
     }
 
     func deleteTransactions(ids: Set<String>) {
-        mutate { s in s.transactions.removeAll { ids.contains($0.id) } }
+        var all = ids
+        let chosen = snapshot.transactions.filter { ids.contains($0.id) }
+        if walletCan("records.delete") {
+            // Wallet deletes paired transfers only as a pair.
+            for t in chosen where FinanceStore.walletRecordID(t) != nil {
+                if let pair = t.transferPairID {
+                    for m in snapshot.transactions where m.transferPairID == pair && FinanceStore.walletRecordID(m) != nil { all.insert(m.id) }
+                }
+            }
+            let walletIDs = snapshot.transactions.filter { all.contains($0.id) }.compactMap(FinanceStore.walletRecordID)
+            if !walletIDs.isEmpty {
+                walletWrite("Deleted from Wallet.") { c in
+                    for chunk in stride(from: 0, to: walletIDs.count, by: 20) {
+                        try await c.delete("records", ids: Array(walletIDs[chunk..<min(chunk + 20, walletIDs.count)]))
+                    }
+                }
+            }
+        }
+        mutate { s in s.transactions.removeAll { all.contains($0.id) } }
     }
 
     func updateAccount(_ a: FinanceAccount) {
@@ -342,11 +385,37 @@ final class FinanceStore: ObservableObject {
         }
     }
 
-    func deleteBudget(_ id: String) { mutate { $0.budgets.removeAll { $0.id == id } } }
+    /// Creates the budget in Wallet (categories by Wallet name), then re-syncs to pick it up.
+    func createWalletBudget(_ b: Budget) async {
+        guard let token = walletToken else { return }
+        let catIDs = b.categories.compactMap { snapshot.settings.walletCategoryIDs?[$0] }
+        let link = snapshot.bankLinks.first { $0.id == WalletLiveMerger.linkID }?.accountMap ?? [:]
+        let reverse = Dictionary(link.map { ($0.value, $0.key) }, uniquingKeysWith: { a, _ in a })
+        do {
+            _ = try await WalletLiveClient(token: token).createBudget(name: b.name, currency: currency, period: b.period, limit: b.limit.doubleValue,
+                                                                     categoryIds: catIDs, accountIds: b.accountIDs.compactMap { reverse[$0] })
+            await syncWallet(silent: true)
+            banner = Banner(kind: .success, message: "Budget created in Wallet.")
+        } catch {
+            upsertBudget(b)
+            banner = Banner(kind: .error, message: "Kept on this device only — Wallet refused it: \(error.localizedDescription)")
+        }
+    }
+
+    func deleteBudget(_ id: String) {
+        if let wid = snapshot.budgets.first(where: { $0.id == id })?.walletID, walletCan("budgets.delete") {
+            walletWrite("Budget deleted in Wallet.") { try await $0.delete("budgets", ids: [wid]) }
+        }
+        mutate { $0.budgets.removeAll { $0.id == id } }
+    }
     func upsertGoal(_ g: SavingsGoal) { mutate { s in if let i = s.goals.firstIndex(where: { $0.id == g.id }) { s.goals[i] = g } else { s.goals.append(g) } } }
     func deleteGoal(_ id: String) { mutate { $0.goals.removeAll { $0.id == id } } }
     func upsertPlanned(_ p: PlannedPayment) { mutate { s in if let i = s.plannedPayments.firstIndex(where: { $0.id == p.id }) { s.plannedPayments[i] = p } else { s.plannedPayments.append(p) } } }
-    func deletePlanned(_ id: String) { mutate { $0.plannedPayments.removeAll { $0.id == id } } }
+    func deletePlanned(_ id: String) {
+        if let wid = snapshot.plannedPayments.first(where: { $0.id == id })?.walletID, walletCan("standingOrders.delete") {
+            walletWrite("Planned payment deleted in Wallet.") { try await $0.delete("standing-orders", ids: [wid]) }
+        }
+        mutate { $0.plannedPayments.removeAll { $0.id == id } } }
 
     func budgetStatuses() -> [BudgetStatus] {
         let today = clock.today()

@@ -165,6 +165,41 @@ extension WalletLiveClient {
         }
     }
 
+    static func checkResults(_ res: [String: Any], _ what: String) throws {
+        if let failed = (res["results"] as? [[String: Any]])?.first(where: { ($0["success"] as? Bool) == false }) {
+            let e = failed["error"]
+            throw WalletLiveError.rpc((e as? [String: Any])?["message"] as? String ?? (e as? String) ?? "\(what) failed")
+        }
+    }
+
+    /// Edits a Wallet record (needs records.update). Only the fields passed are changed.
+    public func patchRecord(_ patch: WalletRecordPatch) async throws {
+        try WalletLiveClient.checkResults(try await call("patch_records", ["records": [patch.json], "returnData": false]), "record update")
+    }
+
+    /// Deletes documents permanently (records, budgets, standing-orders, labels…).
+    public func delete(_ documentType: String, ids: [String]) async throws {
+        guard !ids.isEmpty else { return }
+        try WalletLiveClient.checkResults(try await call("delete_documents", ["documentType": documentType, "ids": Array(ids.prefix(20))]), "delete")
+    }
+
+    /// Creates a recurring Wallet budget; returns its id.
+    public func createBudget(name: String, currency: String, period: BudgetPeriod, limit: Double,
+                             categoryIds: [String], accountIds: [String]) async throws -> String? {
+        let type: String
+        switch period {
+        case .weekly: type = "BUDGET_INTERVAL_WEEK"
+        case .monthly: type = "BUDGET_INTERVAL_MONTH"
+        case .yearly: type = "BUDGET_INTERVAL_YEAR"
+        }
+        var args: [String: Any] = ["name": String(name.prefix(80)), "currencyCode": currency, "type": type, "limit": limit]
+        if !categoryIds.isEmpty { args["categoryIds"] = Array(categoryIds.prefix(50)) }
+        if !accountIds.isEmpty { args["accountIds"] = Array(accountIds.prefix(50)) }
+        let res = try await call("create_budget", args)
+        try WalletLiveClient.checkResults(res, "budget create")
+        return (res["results"] as? [[String: Any]])?.first?["id"] as? String
+    }
+
     /// Creates records in Wallet (needs records.create). Returns the ids Wallet assigned.
     public func createRecords(_ records: [WalletNewRecord]) async throws -> [String] {
         let res = try await call("create_records", ["records": records.map(\.json), "returnData": false])
@@ -206,6 +241,7 @@ public enum WalletExtrasMerger {
             s.settings.walletCategoryIDs = ids
         }
         if !x.labels.isEmpty {
+            s.settings.walletLabelIDs = Dictionary(x.labels.map { ($0.name, $0.id) }, uniquingKeysWith: { a, _ in a })
             s.settings.labelColors = Dictionary(x.labels.compactMap { l in l.color.map { (l.name, $0) } }, uniquingKeysWith: { a, _ in a })
         }
         let accountMap = s.bankLinks.first { $0.id == WalletLiveMerger.linkID }?.accountMap ?? [:]
@@ -262,5 +298,56 @@ public enum WalletExtrasMerger {
             }
             s.plannedPayments.sort { $0.start < $1.start }
         }
+    }
+}
+
+
+public struct WalletRecordPatch: Sendable {
+    public var id: String
+    public var amount: Double?
+    public var date: Date?
+    public var categoryId: String?
+    public var note: String?
+    public var counterParty: String?
+    public var labelIds: [String]?
+
+    public init(id: String, amount: Double? = nil, date: Date? = nil, categoryId: String? = nil, note: String? = nil,
+                counterParty: String? = nil, labelIds: [String]? = nil) {
+        self.id = id
+        self.amount = amount
+        self.date = date
+        self.categoryId = categoryId
+        self.note = note
+        self.counterParty = counterParty
+        self.labelIds = labelIds
+    }
+
+    /// Empty strings clear the field rather than sending "" (Wallet treats $clear as the way to erase).
+    public var json: [String: Any] {
+        var o: [String: Any] = ["id": id]
+        var clear: [String] = []
+        if let amount { o["amount"] = amount }
+        if let date { o["recordDate"] = ISO8601DateFormatter().string(from: date) }
+        if let categoryId { o["categoryId"] = categoryId }
+        if let note { if note.isEmpty { clear.append("note") } else { o["note"] = String(note.prefix(255)) } }
+        if let counterParty { if counterParty.isEmpty { clear.append("counterParty") } else { o["counterParty"] = String(counterParty.prefix(255)) } }
+        if let labelIds { if labelIds.isEmpty { clear.append("labelIds") } else { o["labelIds"] = labelIds } }
+        if !clear.isEmpty { o["$clear"] = clear }
+        return o
+    }
+
+    public var isEmpty: Bool { amount == nil && date == nil && categoryId == nil && note == nil && counterParty == nil && labelIds == nil }
+
+    /// The fields that differ between the ledger's copy and the edited record, mapped to Wallet ids.
+    public static func diff(from old: LedgerTransaction, to new: LedgerTransaction, walletID: String,
+                            categoryIDs: [String: String], labelIDs: [String: String]) -> WalletRecordPatch {
+        var p = WalletRecordPatch(id: walletID)
+        if new.amount != old.amount { p.amount = new.amount.doubleValue }
+        if new.date != old.date { p.date = new.date }
+        if new.category != old.category, let c = categoryIDs[new.category] { p.categoryId = c }
+        if new.note != old.note { p.note = new.note }
+        if new.payee != old.payee { p.counterParty = new.payee }
+        if Set(new.labels) != Set(old.labels) { p.labelIds = new.labels.compactMap { labelIDs[$0] } }
+        return p
     }
 }

@@ -387,6 +387,8 @@ public struct LedgerSettings: Codable, Hashable, Sendable {
     public var walletScopes: [String]?
     /// Wallet category name → id, for writing records back.
     public var walletCategoryIDs: [String: String]?
+    /// Wallet label name → id.
+    public var walletLabelIDs: [String: String]?
 
     public init(referenceCurrency: String = "PHP", timeZoneID: String? = nil, forecastScope: ForecastScope = .netWorth,
                 forecastHorizonDays: Int = 90, lookbackDays: Int = 365, serverURL: String? = nil) {

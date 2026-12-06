@@ -76,3 +76,25 @@ final class WalletExtrasTests: XCTestCase {
         XCTAssertTrue(Breakdowns.byLabel(ts, from: to, to: to.addingTimeInterval(10)).isEmpty)
     }
 }
+
+final class WalletWriteTests: XCTestCase {
+    func testRecordPatchDiff() {
+        let old = LedgerTransaction(id: "wl-r1", accountID: "a", date: Date(timeIntervalSince1970: 0), amount: -10, currency: "PHP", refAmount: -10,
+                                    category: "Groceries", note: "old", payee: "Shop", labels: ["Family"], source: .bank)
+        var new = old
+        XCTAssertTrue(WalletRecordPatch.diff(from: old, to: new, walletID: "r1", categoryIDs: [:], labelIDs: [:]).isEmpty)
+        new.category = "Restaurant, fast-food"
+        new.note = ""
+        new.labels = ["Family", "Trip"]
+        new.amount = -12.5
+        let p = WalletRecordPatch.diff(from: old, to: new, walletID: "r1", categoryIDs: ["Restaurant, fast-food": "c9"], labelIDs: ["Family": "l1", "Trip": "l2"])
+        let j = p.json
+        XCTAssertEqual(j["id"] as? String, "r1")
+        XCTAssertEqual(j["categoryId"] as? String, "c9")
+        XCTAssertEqual(j["amount"] as? Double, -12.5)
+        XCTAssertEqual(j["labelIds"] as? [String], ["l1", "l2"])
+        XCTAssertEqual(j["$clear"] as? [String], ["note"])
+        XCTAssertNil(j["counterParty"])
+        XCTAssertNil(j["recordDate"])
+    }
+}
