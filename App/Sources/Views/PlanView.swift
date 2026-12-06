@@ -38,7 +38,10 @@ struct PlanView: View {
                     Button { editingPlanned = p } label: {
                         HStack {
                             VStack(alignment: .leading) {
-                                Text(p.name).font(.subheadline)
+                                HStack(spacing: 4) {
+                                    Text(p.name).font(.subheadline)
+                                    if p.walletID != nil { Pill(text: "Wallet", color: Brand.teal) }
+                                }
                                 Text("\(p.recurrence.title) from \(p.start.iso)").font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer()
@@ -55,7 +58,7 @@ struct PlanView: View {
             } header: {
                 Text("Planned payments")
             } footer: {
-                Text("Known future bills or income. The forecast schedules them on their exact dates and replaces any matching detected recurring flow.")
+                Text("Known future bills or income. The forecast schedules them on their exact dates and replaces any matching detected recurring flow. Items marked Wallet are refreshed from Wallet on every sync; change them in the Wallet app.")
             }
         }
         .navigationTitle("Plan")
@@ -73,6 +76,7 @@ struct BudgetRow: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text(status.budget.name).font(.subheadline.weight(.medium))
+                if status.budget.walletID != nil { Pill(text: "Wallet", color: Brand.teal) }
                 Spacer()
                 Text("\(Fmt.money(status.spent, code: store.currency)) / \(Fmt.money(status.limit, code: store.currency))").font(.subheadline)
             }
@@ -84,6 +88,9 @@ struct BudgetRow: View {
                     .foregroundStyle(status.projectedUsage > 1 ? Brand.expense : .secondary)
             }
             .font(.caption).foregroundStyle(.secondary)
+            if let w = status.budget.walletSpent {
+                Text("Wallet app shows \(Fmt.money(w.doubleValue, code: store.currency)) spent this period.").font(.caption2).foregroundStyle(.secondary)
+            }
             if let allowance = status.dailyAllowance {
                 Text("You can spend \(Fmt.money(allowance, code: store.currency)) a day for the rest of the period.").font(.caption2).foregroundStyle(.secondary)
             }
@@ -100,6 +107,7 @@ struct GoalRow: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text(goal.name).font(.subheadline.weight(.medium))
+                if goal.walletID != nil { Pill(text: goal.walletState == "reached" ? "Reached" : "Wallet", color: Brand.teal) }
                 Spacer()
                 Text(Fmt.money(goal.target.doubleValue, code: store.currency))
             }

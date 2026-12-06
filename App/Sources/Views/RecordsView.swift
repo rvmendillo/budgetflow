@@ -239,7 +239,14 @@ struct NewRecordView: View {
     @State private var amountText = ""
     @State private var category = "Food & Drinks"
     @State private var note = ""
+    @State private var payee = ""
     @State private var date = Date()
+    @State private var toWallet = true
+
+    private var categories: [String] {
+        let wallet = (store.snapshot.settings.walletCategoryIDs ?? [:]).keys.sorted()
+        return wallet.isEmpty ? CategoryCatalog.all : wallet
+    }
 
     var body: some View {
         NavigationStack {
@@ -254,21 +261,33 @@ struct NewRecordView: View {
                     ForEach(store.snapshot.accounts.filter { !$0.isArchived }) { Text($0.name).tag($0.id) }
                 }
                 Picker("Category", selection: $category) {
-                    ForEach(CategoryCatalog.all, id: \.self) { Text($0).tag($0) }
+                    ForEach(categories, id: \.self) { Text($0).tag($0) }
                 }
                 DatePicker("Date", selection: $date)
+                TextField("Payee", text: $payee)
                 TextField("Note", text: $note)
+                if store.canSendToWallet(accountID: accountID) {
+                    Toggle("Also save in Wallet", isOn: $toWallet)
+                }
             }
             .navigationTitle("New record")
             .navigationBarTitleDisplayMode(.inline)
-            .onAppear { if accountID.isEmpty { accountID = store.snapshot.accounts.first { !$0.isArchived }?.id ?? "" } }
+            .onAppear {
+                if accountID.isEmpty { accountID = store.snapshot.accounts.first { !$0.isArchived }?.id ?? "" }
+                if !categories.contains(category) { category = categories.first { $0.lowercased().contains("groceries") } ?? categories.first ?? "Others" }
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Add") {
                         guard let v = ValueParsers.parseDecimal(amountText), v != 0 else { return }
-                        store.addManualTransaction(accountID: accountID, date: date, amount: isIncome ? v.magnitudeValue : -v.magnitudeValue,
-                                                   category: category, note: note)
+                        let amount = isIncome ? v.magnitudeValue : -v.magnitudeValue
+                        if toWallet && store.canSendToWallet(accountID: accountID) {
+                            let (a, d, c, n, p) = (accountID, date, category, note, payee)
+                            Task { await store.addWalletRecord(accountID: a, date: d, amount: amount, category: c, note: n, payee: p) }
+                        } else {
+                            store.addManualTransaction(accountID: accountID, date: date, amount: amount, category: category, note: note, payee: payee)
+                        }
                         dismiss()
                     }
                     .disabled(ValueParsers.parseDecimal(amountText) == nil || accountID.isEmpty)

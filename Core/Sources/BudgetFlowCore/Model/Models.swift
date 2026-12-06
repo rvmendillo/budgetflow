@@ -379,6 +379,14 @@ public struct LedgerSettings: Codable, Hashable, Sendable {
     public var cryptoAccountID: String?
     public var cryptoHoldings: [CryptoHolding]?
     public var cryptoValuedAt: Date?
+    /// Wallet category name → spending nature ("must", "need", "want").
+    public var categoryNature: [String: String]?
+    /// Wallet label name → hex color.
+    public var labelColors: [String: String]?
+    /// Scopes the Wallet token holds (e.g. "records.create"); decides whether writes go back to Wallet.
+    public var walletScopes: [String]?
+    /// Wallet category name → id, for writing records back.
+    public var walletCategoryIDs: [String: String]?
 
     public init(referenceCurrency: String = "PHP", timeZoneID: String? = nil, forecastScope: ForecastScope = .netWorth,
                 forecastHorizonDays: Int = 90, lookbackDays: Int = 365, serverURL: String? = nil) {

@@ -26,6 +26,10 @@ public struct Budget: Codable, Hashable, Identifiable, Sendable {
     public var period: BudgetPeriod
     /// First day of the monthly cycle (1...28), e.g. 9 to follow a payday.
     public var cycleStartDay: Int
+    /// Set for budgets mirrored from Wallet; those are refreshed on every sync.
+    public var walletID: String?
+    /// Wallet's own figure for the current period (spent, limit), as shown in the Wallet app.
+    public var walletSpent: Decimal?
 
     public init(id: String = UUID().uuidString, name: String, categories: [String] = [], accountIDs: [String] = [],
                 limit: Decimal, period: BudgetPeriod = .monthly, cycleStartDay: Int = 1) {
@@ -80,6 +84,9 @@ public struct SavingsGoal: Codable, Hashable, Identifiable, Sendable {
     public var targetDate: CivilDate?
     /// Accounts whose combined balance counts toward the goal. Empty = the forecast scope.
     public var accountIDs: [String]
+    public var walletID: String?
+    /// Wallet goal state: active, paused, reached.
+    public var walletState: String?
 
     public init(id: String = UUID().uuidString, name: String, target: Decimal, targetDate: CivilDate? = nil,
                 accountIDs: [String] = []) {
@@ -120,6 +127,7 @@ public struct PlannedPayment: Codable, Hashable, Identifiable, Sendable {
     public var end: CivilDate?
     public var recurrence: Recurrence
     public var isActive: Bool
+    public var walletID: String?
 
     public init(id: String = UUID().uuidString, name: String, amount: Decimal, category: String = "Others",
                 accountID: String? = nil, start: CivilDate, end: CivilDate? = nil, recurrence: Recurrence = .monthly(interval: 1),

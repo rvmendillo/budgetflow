@@ -230,11 +230,33 @@ final class FinanceStore: ObservableObject {
 
     // MARK: - Records & accounts
 
-    func addManualTransaction(accountID: String, date: Date, amount: Decimal, category: String, note: String) {
+    /// True when the Wallet token may create records and this account is mirrored from Wallet.
+    func canSendToWallet(accountID: String) -> Bool {
+        guard walletToken != nil, snapshot.settings.walletScopes?.contains("records.create") == true,
+              let a = snapshot.account(id: accountID) else { return false }
+        return a.bankLinkID == WalletLiveMerger.linkID && a.bankAccountID != nil
+    }
+
+    /// Creates the record in Wallet, then re-syncs so it comes back as a Wallet record.
+    func addWalletRecord(accountID: String, date: Date, amount: Decimal, category: String, note: String, payee: String) async {
+        guard let token = walletToken, let walletAccount = snapshot.account(id: accountID)?.bankAccountID else { return }
+        do {
+            let r = WalletNewRecord(accountId: walletAccount, amount: amount.doubleValue, date: date,
+                                    categoryId: snapshot.settings.walletCategoryIDs?[category], note: note, counterParty: payee)
+            _ = try await WalletLiveClient(token: token).createRecords([r])
+            await syncWallet(silent: true)
+            banner = Banner(kind: .success, message: "Saved to Wallet.")
+        } catch {
+            addManualTransaction(accountID: accountID, date: date, amount: amount, category: category, note: note, payee: payee)
+            banner = Banner(kind: .error, message: "Kept on this device only — Wallet refused it: \(error.localizedDescription)")
+        }
+    }
+
+    func addManualTransaction(accountID: String, date: Date, amount: Decimal, category: String, note: String, payee: String = "") {
         guard let account = snapshot.account(id: accountID) else { return }
         let rate = LedgerMerger.referenceRate(for: account, transactions: snapshot.transactions, referenceCurrency: currency)
         let t = LedgerTransaction(id: "man-" + UUID().uuidString, accountID: accountID, date: date, amount: amount, currency: account.currency,
-                                  refAmount: (amount * Decimal(rate)).rounded(scale: 2), category: category, note: note,
+                                  refAmount: (amount * Decimal(rate)).rounded(scale: 2), category: category, note: note, payee: payee,
                                   paymentType: "Manual", source: .manual)
         mutate { s in
             s.transactions.append(t)
@@ -354,6 +376,8 @@ final class FinanceStore: ObservableObject {
             }
             var snap = snapshot
             let s = WalletLiveMerger.merge(accounts: accounts, records: records, baseCurrency: snap.settings.referenceCurrency, into: &snap)
+            walletProgress = "Reading budgets, goals and planned payments…"
+            if let extras = try? await client.extras() { WalletExtrasMerger.apply(extras, into: &snap) }
             snapshot = snap
             persist()
             recompute()
