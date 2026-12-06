@@ -127,6 +127,9 @@ struct DebtEditor: View {
                 } footer: {
                     Text("Debts are kept on this device — Wallet's API doesn't share them.")
                 }
+                if store.snapshot.debtList.contains(where: { $0.id == debt.id }) {
+                    DeleteSection(title: "Delete debt", message: "Delete this debt and its repayments?") { store.deleteDebt(debt.id); dismiss() }
+                }
             }
             .navigationTitle(debt.person.isEmpty ? "New debt" : debt.person)
             .navigationBarTitleDisplayMode(.inline)
@@ -338,6 +341,9 @@ struct RuleEditor: View {
                     }
                 }
                 Toggle("Enabled", isOn: $rule.isEnabled)
+                if store.snapshot.ruleList.contains(where: { $0.id == rule.id }) {
+                    DeleteSection(title: "Delete rule", message: "Delete this rule? Records it already changed keep their category and labels.") { store.deleteRule(rule.id); dismiss() }
+                }
             }
             .navigationTitle("Rule")
             .navigationBarTitleDisplayMode(.inline)

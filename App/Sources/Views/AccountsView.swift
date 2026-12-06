@@ -58,6 +58,8 @@ struct AccountEditorView: View {
     @State private var newRateText = ""
     @State private var newCapText = ""
     @State private var newAboveText = ""
+    @State private var deleting = false
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         Form {
@@ -108,12 +110,24 @@ struct AccountEditorView: View {
                 }
                 InterestEditor(account: binding)
                 RealizedRateSection(account: a)
+                if let a = account {
+                    let count = store.snapshot.transactions.filter { $0.accountID == a.id }.count
+                    let wallet = a.bankLinkID == WalletLiveMerger.linkID && store.walletCan("accounts.delete")
+                    DeleteSection(title: "Delete account",
+                                  message: wallet ? "Delete \(a.name) and its \(count) records in Wallet too? Transfers lose their other side. This can't be undone."
+                                                  : "Delete \(a.name) and its \(count) records from BudgetFlow?",
+                                  footer: wallet ? "Wallet refuses while a budget, planned payment or rule still uses the account — the error will say so." : nil) {
+                        deleting = true
+                        store.deleteAccount(a.id, inWallet: wallet)
+                        dismiss()
+                    }
+                }
             }
         }
         .navigationTitle(account?.name ?? "Account")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { account = store.snapshot.account(id: accountID) }
-        .onDisappear { if let account { store.updateAccount(account) } }
+        .onDisappear { if let account, !deleting { store.updateAccount(account) } }
     }
 }
 

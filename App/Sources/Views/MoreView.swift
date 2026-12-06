@@ -18,6 +18,7 @@ struct MoreView: View {
                     NavigationLink { BreakdownView() } label: { Label("Needs, wants, payees & labels", systemImage: "chart.pie") }
                     NavigationLink { DebtsView() } label: { Label("Debts", systemImage: "person.2") }
                     NavigationLink { ShoppingListsView() } label: { Label("Shopping lists", systemImage: "cart") }
+                    NavigationLink { LabelsView() } label: { Label("Labels", systemImage: "tag") }
                     NavigationLink { RulesView() } label: { Label("Automatic rules", systemImage: "wand.and.stars") }
                     NavigationLink { ImportCenterView() } label: { Label("Import & local copies", systemImage: "square.and.arrow.down.on.square") }
                         .accessibilityIdentifier("moreImport")

@@ -244,6 +244,10 @@ struct RecordEditorView: View {
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                 }
+                DeleteSection(title: "Delete record",
+                              message: isWallet && store.walletCan("records.delete") ? "Delete this record in Wallet too? A transfer's other side is deleted with it. This can't be undone." : "Delete this record?") {
+                    store.deleteTransactions(ids: [transaction.id]); dismiss()
+                }
             }
             .onAppear { amountText = NSDecimalNumber(decimal: transaction.amount).stringValue }
             .navigationTitle("Edit record")

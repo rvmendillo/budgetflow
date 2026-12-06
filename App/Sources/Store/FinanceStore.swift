@@ -320,6 +320,53 @@ final class FinanceStore: ObservableObject {
         mutate { s in s.transactions.removeAll { all.contains($0.id) } }
     }
 
+    /// Removes an account and all its records. With `inWallet`, deletes its records and then the account in Wallet
+    /// (Wallet refuses while budgets, planned payments or rules still point at it; the error says so).
+    func deleteAccount(_ id: String, inWallet: Bool) {
+        guard let a = snapshot.account(id: id) else { return }
+        let txns = snapshot.transactions.filter { $0.accountID == id }
+        if inWallet, let wid = a.bankAccountID, a.bankLinkID == WalletLiveMerger.linkID, walletCan("accounts.delete") {
+            // Paired transfers must be deleted together with their other leg.
+            var ids = Set(txns.compactMap(FinanceStore.walletRecordID))
+            let pairs = Set(txns.compactMap(\.transferPairID))
+            for m in snapshot.transactions where m.transferPairID.map(pairs.contains) == true {
+                if let w = FinanceStore.walletRecordID(m) { ids.insert(w) }
+            }
+            let recordIDs = Array(ids)
+            walletWrite("Account deleted in Wallet.") { c in
+                if !recordIDs.isEmpty { try await c.deleteAll("records", ids: recordIDs) }
+                try await c.delete("accounts", ids: [wid])
+            }
+        }
+        mutate { s in
+            let pairs = Set(s.transactions.filter { $0.accountID == id }.compactMap(\.transferPairID))
+            s.transactions.removeAll { $0.accountID == id || (inWallet && $0.transferPairID.map(pairs.contains) == true && FinanceStore.walletRecordID($0) != nil) }
+            s.accounts.removeAll { $0.id == id }
+            for i in s.budgets.indices { s.budgets[i].accountIDs.removeAll { $0 == id } }
+            for i in s.goals.indices { s.goals[i].accountIDs.removeAll { $0 == id } }
+            for i in s.plannedPayments.indices where s.plannedPayments[i].accountID == id { s.plannedPayments[i].accountID = nil }
+            if s.settings.cryptoAccountID == id { s.settings.cryptoAccountID = nil }
+            for i in s.bankLinks.indices { s.bankLinks[i].accountMap = s.bankLinks[i].accountMap.filter { $0.value != id } }
+        }
+    }
+
+    /// Removes a label from every record (and from Wallet, where it is then deleted).
+    func deleteLabel(_ name: String) {
+        if let lid = snapshot.settings.walletLabelIDs?[name], walletCan("labels.delete") {
+            let recordIDs = snapshot.transactions.filter { $0.labels.contains(name) }.compactMap(FinanceStore.walletRecordID)
+            walletWrite("Label deleted in Wallet.") { c in
+                if !recordIDs.isEmpty { try await c.removeLabel(lid, fromRecords: recordIDs) }
+                try await c.delete("labels", ids: [lid])
+            }
+        }
+        mutate { s in
+            for i in s.transactions.indices where s.transactions[i].labels.contains(name) { s.transactions[i].labels.removeAll { $0 == name } }
+            for i in s.ruleList.indices { s.ruleList[i].addLabels.removeAll { $0 == name } }
+            s.settings.labelColors?[name] = nil
+            s.settings.walletLabelIDs?[name] = nil
+        }
+    }
+
     func updateAccount(_ a: FinanceAccount) {
         mutate { s in if let i = s.accounts.firstIndex(where: { $0.id == a.id }) { s.accounts[i] = a } }
     }

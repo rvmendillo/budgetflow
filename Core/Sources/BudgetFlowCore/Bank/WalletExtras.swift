@@ -177,6 +177,21 @@ extension WalletLiveClient {
         try WalletLiveClient.checkResults(try await call("patch_records", ["records": [patch.json], "returnData": false]), "record update")
     }
 
+    /// Removes one label from many records (20 per call).
+    public func removeLabel(_ labelID: String, fromRecords ids: [String]) async throws {
+        for start in stride(from: 0, to: ids.count, by: 20) {
+            let items = ids[start..<min(start + 20, ids.count)].map { ["id": $0, "labelIds": ["remove": [labelID]]] as [String: Any] }
+            try WalletLiveClient.checkResults(try await call("patch_records", ["records": items, "returnData": false]), "label removal")
+        }
+    }
+
+    /// Deletes many documents, 20 per call.
+    public func deleteAll(_ documentType: String, ids: [String]) async throws {
+        for start in stride(from: 0, to: ids.count, by: 20) {
+            try await delete(documentType, ids: Array(ids[start..<min(start + 20, ids.count)]))
+        }
+    }
+
     /// Deletes documents permanently (records, budgets, standing-orders, labels…).
     public func delete(_ documentType: String, ids: [String]) async throws {
         guard !ids.isEmpty else { return }

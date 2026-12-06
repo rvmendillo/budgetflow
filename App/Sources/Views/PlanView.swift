@@ -187,6 +187,12 @@ struct BudgetEditor: View {
                 }
                 }
                 }
+                if store.snapshot.budgets.contains(where: { $0.id == budget.id }) {
+                    DeleteSection(title: "Delete budget",
+                                  message: budget.walletID != nil && store.walletCan("budgets.delete") ? "Delete this budget in Wallet too? This can't be undone." : "Delete this budget?") {
+                        store.deleteBudget(budget.id); dismiss()
+                    }
+                }
             }
             .navigationTitle(budget.name.isEmpty ? "New budget" : budget.name)
             .navigationBarTitleDisplayMode(.inline)
@@ -235,6 +241,13 @@ struct GoalEditor: View {
                         Toggle(a.name, isOn: Binding(get: { goal.accountIDs.contains(a.id) }, set: { on in
                             if on { goal.accountIDs.append(a.id) } else { goal.accountIDs.removeAll { $0 == a.id } }
                         }))
+                    }
+                }
+                if store.snapshot.goals.contains(where: { $0.id == goal.id }) {
+                    DeleteSection(title: goal.walletID != nil ? "Hide goal" : "Delete goal",
+                                  message: goal.walletID != nil ? "Wallet's API can't delete goals, so it reappears on the next sync. Hide it until then?" : "Delete this goal?",
+                                  footer: goal.walletID != nil ? "Delete Wallet goals in the Wallet app." : nil) {
+                        store.deleteGoal(goal.id); dismiss()
                     }
                 }
             }
@@ -289,6 +302,12 @@ struct PlannedEditor: View {
                     Stepper("Every \(interval) \(recurrenceTag == 1 ? "week(s)" : "month(s)")", value: $interval, in: 1...12)
                 }
                 Toggle("Active", isOn: $payment.isActive)
+                if store.snapshot.plannedPayments.contains(where: { $0.id == payment.id }) {
+                    DeleteSection(title: "Delete planned payment",
+                                  message: payment.walletID != nil && store.walletCan("standingOrders.delete") ? "Delete this planned payment in Wallet too? This can't be undone." : "Delete this planned payment?") {
+                        store.deletePlanned(payment.id); dismiss()
+                    }
+                }
             }
             .navigationTitle(payment.name.isEmpty ? "Planned payment" : payment.name)
             .navigationBarTitleDisplayMode(.inline)

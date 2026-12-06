@@ -12,8 +12,8 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.10.0"
-    CURRENT_PROJECT_VERSION: "14"
+    MARKETING_VERSION: "0.11.0"
+    CURRENT_PROJECT_VERSION: "15"
     WALLET_MCP_TOKEN: ""
 targets:
   BudgetFlow:
