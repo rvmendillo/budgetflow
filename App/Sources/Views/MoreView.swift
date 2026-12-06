@@ -14,6 +14,7 @@ struct MoreView: View {
                 Section {
                     NavigationLink { WalletLiveView() } label: { Label("Wallet live sync", systemImage: "arrow.triangle.2.circlepath") }
                     NavigationLink { CryptoView() } label: { Label("Crypto (Binance)", systemImage: "bitcoinsign.circle") }
+                    NavigationLink { ReviewView() } label: { Label("Financial review", systemImage: "heart.text.square") }
                     NavigationLink { BreakdownView() } label: { Label("Needs, wants, payees & labels", systemImage: "chart.pie") }
                     NavigationLink { DebtsView() } label: { Label("Debts", systemImage: "person.2") }
                     NavigationLink { ShoppingListsView() } label: { Label("Shopping lists", systemImage: "cart") }
@@ -104,7 +105,7 @@ struct AboutView: View {
                     .font(.footnote).foregroundStyle(.secondary)
                 BFCard {
                     Text("What's inside").font(.headline)
-                    Text("• Wallet by BudgetBakers CSV import with a private local copy of every file\n• Daily savings rate, recurring income & bills, unusual spending\n• Eight forecasting models scored on your own history, combined by an iterated robust consensus\n• Monte Carlo simulation run until it converges, with calibrated ranges\n• Interest with rates that change by day, caps and withholding tax\n• Wallet live sync: accounts, records, budgets, goals, planned payments, labels and category natures\n• Needs / wants, payee and label breakdowns; add records straight into Wallet\n• Debts, shopping lists, automatic rules and label filters\n• Optional bank, card and e-wallet sync through your own companion server")
+                    Text("• Wallet by BudgetBakers CSV import with a private local copy of every file\n• Daily savings rate, recurring income & bills, unusual spending\n• Eight forecasting models scored on your own history, combined by an iterated robust consensus\n• Monte Carlo simulation run until it converges, with calibrated ranges\n• Interest with rates that change by day, caps and withholding tax\n• Wallet live sync: accounts, records, budgets, goals, planned payments, labels and category natures\n• Needs / wants, payee and label breakdowns; add records straight into Wallet\n• Debts, shopping lists, automatic rules and label filters\n• Financial review: health score with its formulas, 50/30/20 split, next 30 days and recurring bills\n• Optional bank, card and e-wallet sync through your own companion server")
                         .font(.callout)
                 }
                 Text("BudgetFlow is an independent app and is not affiliated with BudgetBakers or any bank. Forecasts are estimates, not financial advice.")

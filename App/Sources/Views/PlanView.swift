@@ -6,6 +6,8 @@ struct PlanView: View {
     @State private var editingBudget: Budget?
     @State private var editingGoal: SavingsGoal?
     @State private var editingPlanned: PlannedPayment?
+    @State private var confirmBudget: String?
+    @State private var confirmPlanned: String?
 
     var body: some View {
         List {
@@ -15,7 +17,10 @@ struct PlanView: View {
                 }
                 .onDelete { idx in
                     let ids = idx.map { store.snapshot.budgets[$0].id }
-                    ids.forEach(store.deleteBudget)
+                    for id in ids {
+                        if store.snapshot.budgets.first(where: { $0.id == id })?.walletID != nil && store.walletCan("budgets.delete") { confirmBudget = id }
+                        else { store.deleteBudget(id) }
+                    }
                 }
                 Button { editingBudget = Budget(name: "", limit: 0) } label: { Label("Add budget", systemImage: "plus") }
             } header: {
@@ -51,7 +56,12 @@ struct PlanView: View {
                     }
                     .buttonStyle(.plain)
                 }
-                .onDelete { idx in idx.map { store.snapshot.plannedPayments[$0].id }.forEach(store.deletePlanned) }
+                .onDelete { idx in
+                    for id in idx.map({ store.snapshot.plannedPayments[$0].id }) {
+                        if store.snapshot.plannedPayments.first(where: { $0.id == id })?.walletID != nil && store.walletCan("standingOrders.delete") { confirmPlanned = id }
+                        else { store.deletePlanned(id) }
+                    }
+                }
                 Button {
                     editingPlanned = PlannedPayment(name: "", amount: 0, start: store.clock.civil(for: Date()).adding(days: 1))
                 } label: { Label("Add planned payment", systemImage: "plus") }
@@ -65,6 +75,14 @@ struct PlanView: View {
         .sheet(item: $editingBudget) { b in BudgetEditor(budget: b) }
         .sheet(item: $editingGoal) { g in GoalEditor(goal: g) }
         .sheet(item: $editingPlanned) { p in PlannedEditor(payment: p) }
+        .confirmationDialog("Delete this budget in Wallet too? This can't be undone.",
+                            isPresented: Binding(get: { confirmBudget != nil }, set: { if !$0 { confirmBudget = nil } }), titleVisibility: .visible) {
+            Button("Delete in Wallet", role: .destructive) { if let id = confirmBudget { store.deleteBudget(id) }; confirmBudget = nil }
+        }
+        .confirmationDialog("Delete this planned payment in Wallet too? This can't be undone.",
+                            isPresented: Binding(get: { confirmPlanned != nil }, set: { if !$0 { confirmPlanned = nil } }), titleVisibility: .visible) {
+            Button("Delete in Wallet", role: .destructive) { if let id = confirmPlanned { store.deletePlanned(id) }; confirmPlanned = nil }
+        }
     }
 }
 

@@ -15,7 +15,10 @@ struct HomeView: View {
                     if store.hasData {
                         NetWorthCard()
                         AccountStrip()
-                        if let report = store.report { MonthCard(report: report) }
+                        if let report = store.report {
+                            ReviewTeaser(report: report)
+                            MonthCard(report: report)
+                        }
                         ForecastTeaser(open: { selectTab(.forecast) })
                         BudgetsTeaser()
                         RecentRecords(open: { selectTab(.records) })
@@ -268,5 +271,32 @@ struct RecentRecords: View {
                 if t.id != store.snapshot.transactions.prefix(6).last?.id { Divider() }
             }
         }
+    }
+}
+
+
+struct ReviewTeaser: View {
+    @EnvironmentObject private var store: FinanceStore
+    let report: InsightReport
+
+    var body: some View {
+        let r = ReviewEngine.review(snapshot: store.snapshot, report: report, budgets: store.budgetStatuses(), today: store.clock.today())
+        NavigationLink { ReviewView() } label: {
+            BFCard {
+                HStack {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Financial health").font(.headline)
+                        Text("\(Int(r.score.rounded()))/100 · \(r.grade)").font(.title3.bold())
+                            .foregroundStyle(r.score >= 70 ? Brand.income : r.score >= 45 ? Brand.warning : Brand.expense)
+                        if let top = r.insights.first {
+                            Text(top.title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right").foregroundStyle(.secondary)
+                }
+            }
+        }
+        .buttonStyle(.plain)
     }
 }
