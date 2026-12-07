@@ -2,29 +2,30 @@ import Foundation
 import Security
 import LocalAuthentication
 
-/// How API keys and tokens are kept in the Keychain.
+/// Where API keys and tokens are kept. Chosen automatically: the strongest the device and
+/// signing support, falling back only when that fails.
 enum KeychainMode: String, CaseIterable, Identifiable {
-    /// This iPhone only, readable after the first unlock (the original behavior).
-    case deviceOnly
-    /// This iPhone only, and every read needs Face ID / Touch ID or the passcode.
-    case faceID
-    /// Synced through iCloud Keychain to your other devices signed in with the same Apple ID.
+    /// Synced through iCloud Keychain; BudgetFlow asks for Face ID / passcode before using them.
     case iCloud
+    /// This iPhone only; the Keychain itself requires Face ID / passcode for every read.
+    case faceID
+    /// This iPhone only, no passcode set on the device.
+    case deviceOnly
 
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .deviceOnly: return "This iPhone"
+        case .iCloud: return "iCloud Keychain + Face ID"
         case .faceID: return "This iPhone + Face ID"
-        case .iCloud: return "iCloud Keychain"
+        case .deviceOnly: return "This iPhone"
         }
     }
 }
 
 /// Keychain wrapper for tokens and API keys (never stored in the JSON ledger).
 ///
-/// Items protected with Face ID can't sync, and synced items can't require Face ID, so the
-/// user picks one mode and every stored secret is rewritten when it changes.
+/// The Keychain can't sync an item that requires biometrics, so synced items are gated by the
+/// app instead: nothing is read until Face ID or the passcode succeeds.
 enum Keychain {
     private static let service = "com.example.BudgetFlow.server"
     private static let modeKey = "keychain.mode"
@@ -35,20 +36,33 @@ enum Keychain {
     private static var cache: [String: String] = [:]
     private static var authContext: LAContext?
 
+    /// Where keys are actually stored now.
     static var mode: KeychainMode {
         KeychainMode(rawValue: UserDefaults.standard.string(forKey: modeKey) ?? "") ?? .deviceOnly
     }
+    private static func record(_ m: KeychainMode) { UserDefaults.standard.set(m.rawValue, forKey: modeKey) }
+
+    /// The strongest mode this device supports.
+    static var preferred: KeychainMode {
+        LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) ? .iCloud : .deviceOnly
+    }
+
+    /// Why the current mode isn't the preferred one, if it isn't.
+    static var fallbackReason: String?
 
     // MARK: - Public API
 
     static func set(_ value: String, for account: String) {
-        write(value, for: account, mode: mode)
+        record(write(value, for: account, mode: preferred))
         lock.locked { cache[account] = value }
     }
 
     static func get(_ account: String) -> String? {
         if let v = lock.locked({ cache[account] }) { return v }
-        let v = read(account, context: lock.locked { authContext })
+        let ctx = lock.locked { authContext }
+        // Synced items are gated by the app: nothing until Face ID / passcode succeeds.
+        if mode != .deviceOnly && ctx == nil { return nil }
+        let v = read(account, context: ctx)
         if let v { lock.locked { cache[account] = v } }
         return v
     }
@@ -58,27 +72,29 @@ enum Keychain {
         lock.locked { cache[account] = nil }
     }
 
-    /// Called by the app lock after a successful Face ID / passcode check: reuses that
-    /// authentication to read protected items without a second prompt.
+    /// Called after a successful Face ID / passcode check: reuses it to read keys without a
+    /// second prompt, and moves keys to the preferred mode if they aren't there yet.
     static func adopt(_ context: LAContext) {
         context.touchIDAuthenticationAllowableReuseDuration = LATouchIDAuthenticationMaximumAllowableReuseDuration
         lock.locked { authContext = context }
-        preload(context: context)
+        for account in knownAccounts {
+            if let v = read(account, context: context) { lock.locked { cache[account] = v } }
+        }
+        upgradeIfNeeded()
     }
 
-    /// Forget decrypted values (app locked or backgrounded in Face ID mode).
+    /// Forget decrypted values when the app locks.
     static func forget() {
-        guard mode == .faceID else { return }
+        guard mode != .deviceOnly else { return }
         lock.locked { cache.removeAll(); authContext = nil }
     }
 
-    /// In Face ID mode, makes sure secrets are readable, asking once if needed.
+    /// Makes sure keys are readable, asking for Face ID / passcode once if needed.
     @discardableResult
     static func ensureUnlocked(reason: String = "Use your saved keys") async -> Bool {
-        guard mode == .faceID else { return true }
         if lock.locked({ authContext != nil }) { return true }
-        let needsAuth = knownAccounts.contains { exists($0) }
-        guard needsAuth else { return true }
+        let stored = knownAccounts.contains { exists($0) }
+        if !stored || (mode == .deviceOnly && preferred == .deviceOnly) { return true }
         let ctx = LAContext()
         ctx.localizedFallbackTitle = "Use Passcode"
         do {
@@ -90,23 +106,18 @@ enum Keychain {
         }
     }
 
-    /// Rewrites every stored secret under the new mode. Asks for Face ID first if leaving Face ID mode.
-    static func migrate(to newMode: KeychainMode) async -> Bool {
-        let old = mode
-        guard old != newMode else { return true }
-        if old == .faceID, !(await ensureUnlocked(reason: "Move your saved keys")) { return false }
-        var values: [String: String] = [:]
-        for account in knownAccounts { if let v = get(account) { values[account] = v } }
-        for (account, value) in values {
-            SecItemDelete(baseQuery(account, anySync: true) as CFDictionary)
-            guard write(value, for: account, mode: newMode) else {
-                // Put it back the old way rather than lose it.
-                write(value, for: account, mode: old)
-                return false
-            }
+    /// Rewrites stored keys in the preferred mode (needs the cache filled, i.e. after unlock).
+    private static func upgradeIfNeeded() {
+        let target = preferred
+        guard mode != target else { return }
+        let values = lock.locked { cache }
+        var achieved = target
+        for account in knownAccounts {
+            guard let v = values[account] else { continue }
+            let m = write(v, for: account, mode: target)
+            if m != target { achieved = m }
         }
-        UserDefaults.standard.set(newMode.rawValue, forKey: modeKey)
-        return true
+        record(achieved)
     }
 
     static var iCloudKeychainLikelyAvailable: Bool { FileManager.default.ubiquityIdentityToken != nil }
@@ -121,8 +132,9 @@ enum Keychain {
         return q
     }
 
-    @discardableResult
-    private static func write(_ value: String, for account: String, mode: KeychainMode) -> Bool {
+    /// Stores in `mode`, falling back iCloud → Face ID → plain only when the stronger one fails.
+    /// Returns where it ended up.
+    private static func write(_ value: String, for account: String, mode: KeychainMode) -> KeychainMode {
         SecItemDelete(baseQuery(account, anySync: true) as CFDictionary)
         var add = baseQuery(account, anySync: false)
         add[kSecValueData as String] = Data(value.utf8)
@@ -133,19 +145,30 @@ enum Keychain {
             add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
             add[kSecAttrSynchronizable as String] = kCFBooleanTrue
         case .faceID:
-            var error: Unmanaged<CFError>?
             guard let access = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly,
-                                                               .userPresence, &error) else {
+                                                               .userPresence, nil) else {
+                fallbackReason = "Face ID protection isn't available."
                 return write(value, for: account, mode: .deviceOnly)
             }
             add[kSecAttrAccessControl as String] = access
         }
         let status = SecItemAdd(add as CFDictionary, nil)
-        if status != errSecSuccess && mode == .faceID {
-            // No passcode set: fall back so the key isn't lost.
-            return write(value, for: account, mode: .deviceOnly)
+        if status == errSecSuccess {
+            if mode == preferred { fallbackReason = nil }
+            return mode
         }
-        return status == errSecSuccess
+        switch mode {
+        case .iCloud:
+            fallbackReason = status == errSecMissingEntitlement
+                ? "This signature doesn't allow iCloud Keychain, so keys stay on this iPhone."
+                : "iCloud Keychain refused the key (\(status)), so it stays on this iPhone."
+            return write(value, for: account, mode: .faceID)
+        case .faceID:
+            fallbackReason = "No passcode is set, so keys aren't protected by Face ID."
+            return write(value, for: account, mode: .deviceOnly)
+        case .deviceOnly:
+            return .deviceOnly
+        }
     }
 
     private static func read(_ account: String, context: LAContext?) -> String? {
@@ -177,11 +200,6 @@ enum Keychain {
         return status == errSecSuccess || status == errSecInteractionNotAllowed
     }
 
-    private static func preload(context: LAContext) {
-        for account in knownAccounts {
-            if let v = read(account, context: context) { lock.locked { cache[account] = v } }
-        }
-    }
 }
 
 extension NSLock {

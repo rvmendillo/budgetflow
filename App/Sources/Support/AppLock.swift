@@ -173,42 +173,28 @@ struct AppLockSettings: View {
     }
 }
 
-/// Where API keys and tokens live: this iPhone, this iPhone behind Face ID, or iCloud Keychain.
+/// Shows where keys are stored. Chosen automatically; falls back only if the stronger mode isn't supported.
 struct KeychainModePicker: View {
-    @State private var mode = Keychain.mode
-    @State private var working = false
-    @State private var error: String?
-
     var body: some View {
-        Picker(selection: Binding(get: { mode }, set: { change(to: $0) })) {
-            ForEach(KeychainMode.allCases) { Text($0.title).tag($0) }
+        LabeledContent {
+            Text(Keychain.mode.title)
         } label: {
-            Label("Keep keys in", systemImage: "key.fill")
+            Label("Saved keys", systemImage: "key.fill")
         }
-        .disabled(working)
         Text(detail).font(.caption).foregroundStyle(.secondary)
-        if let error { Text(error).font(.caption).foregroundStyle(.red) }
     }
 
     private var detail: String {
-        switch mode {
-        case .deviceOnly:
-            return "Wallet token, Binance keys and server token stay on this iPhone and aren't in backups."
-        case .faceID:
-            return "Keys stay on this iPhone and are decrypted only after Face ID or your passcode. Syncs ask once per unlock."
+        var text: String
+        switch Keychain.mode {
         case .iCloud:
-            return "Keys sync through iCloud Keychain (end-to-end encrypted) to your other devices running BudgetFlow. Every device needs the same bundle ID and signing team — keep both the same when re-signing with Feather."
-                + (Keychain.iCloudKeychainLikelyAvailable ? "" : " iCloud doesn't look signed in on this iPhone.")
+            text = "Wallet token, Binance keys and server token sync through iCloud Keychain (end-to-end encrypted) and are only used after Face ID or your passcode. Keep the same bundle ID and certificate team when re-signing with Feather so other devices can read them."
+        case .faceID:
+            text = "Keys stay on this iPhone and are decrypted only after Face ID or your passcode."
+        case .deviceOnly:
+            text = "Keys stay on this iPhone and aren't in backups."
         }
-    }
-
-    private func change(to new: KeychainMode) {
-        guard new != mode else { return }
-        working = true
-        Task { @MainActor in
-            if await Keychain.migrate(to: new) { mode = new; error = nil }
-            else { error = "Couldn't move your keys. They're still stored as before." }
-            working = false
-        }
+        if let why = Keychain.fallbackReason { text += " " + why }
+        return text
     }
 }
