@@ -38,6 +38,7 @@ struct MoreView: View {
 
 struct SettingsView: View {
     @EnvironmentObject private var store: FinanceStore
+    @EnvironmentObject private var lock: AppLock
     @State private var currency = ""
     @State private var confirmReset = false
     @State private var restorePicker = false
@@ -65,6 +66,7 @@ struct SettingsView: View {
                 Text("Wallet exports amounts in a reference currency (ref_currency_amount); BudgetFlow analyzes everything in it. Days are counted in the selected time zone.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            AppLockSettings(lock: lock)
             Section("Backup") {
                 Button("Create backup file") {
                     do { backupURL = try store.backupFileURL() } catch { store.banner = Banner(kind: .error, message: error.localizedDescription) }
