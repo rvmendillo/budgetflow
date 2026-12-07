@@ -129,6 +129,7 @@ struct CustomizeDashboardView: View {
                 } footer: {
                     Text(WidgetStore.lastWidgetRun == nil ? "Add a widget: long-press the Home Screen › + › BudgetFlow. If BudgetFlow isn't in the list, iOS rejected the widget for this signing profile." : "The widget is running and reads your dashboard.")
                 }
+                OtherWidgetAppsSection()
                 if !WidgetStore.isAvailable {
                     Section {
                         Text("Home-screen widgets need an App Group. Sign with a profile that includes one (Feather keeps the profile's groups) so the widget can read your dashboard.")
@@ -384,5 +385,45 @@ private struct MultiPick: View {
         }
         .searchable(text: $search)
         .navigationTitle(title)
+    }
+}
+
+/// Pyto / Pythonista read budgetflow.json from a folder; SuperWidget uses the Shortcuts actions.
+struct OtherWidgetAppsSection: View {
+    @EnvironmentObject private var store: FinanceStore
+    @State private var picking = false
+    @State private var folder = Integrations.folderURL
+    @State private var message: String?
+
+    var body: some View {
+        Section {
+            Button(folder == nil ? "Choose Pyto or Pythonista folder" : "Change folder") { picking = true }
+            if let folder {
+                LabeledContent("Writing to", value: folder.lastPathComponent)
+                Button("Install widget scripts in this folder") {
+                    store.publishWidgets()
+                    let names = Integrations.installScripts(in: folder)
+                    message = names.isEmpty ? "Couldn't write to that folder." : "Saved " + names.joined(separator: ", ")
+                }
+                Button("Stop exporting", role: .destructive) { Integrations.setFolder(nil); self.folder = nil }
+            }
+            if let message { Text(message).font(.caption).foregroundStyle(.secondary) }
+        } header: {
+            Text("Pyto · Pythonista · SuperWidget")
+        } footer: {
+            Text("""
+            Pyto / Pythonista: pick the app's folder in Files (iCloud Drive › Pyto or Pythonista 3). BudgetFlow keeps budgetflow.json there up to date and can add a ready-made widget script. In Pyto add a "Run Script" widget; in Pythonista pick the script under Settings › Widget.
+            SuperWidget: add a Shortcuts data source and use the BudgetFlow actions "Get BudgetFlow Value" (pick an element) or "Get BudgetFlow Dashboard" (JSON).
+            Values refresh whenever BudgetFlow opens or syncs.
+            """)
+        }
+        .fileImporter(isPresented: $picking, allowedContentTypes: [.folder]) { result in
+            if case .success(let url) = result {
+                Integrations.setFolder(url)
+                folder = Integrations.folderURL
+                store.publishWidgets()
+                message = "budgetflow.json saved."
+            }
+        }
     }
 }

@@ -571,9 +571,12 @@ final class FinanceStore: ObservableObject {
 
     /// Writes every element's current value for the widgets, then asks WidgetKit to redraw.
     func publishWidgets() {
-        guard WidgetStore.isAvailable else { return }
         let elements = ElementEngine.snapshotAll(dashboardElements, snapshot: snapshot, report: report, extras: metricExtras())
-        WidgetStore.save(WidgetPayload(currency: currency, updated: Date(), elements: elements))
+        let payload = WidgetPayload(currency: currency, updated: Date(), elements: elements)
+        // Pyto / Pythonista file and Shortcuts actions work with any signature.
+        Integrations.publish(payload)
+        guard WidgetStore.isAvailable else { return }
+        WidgetStore.save(payload)
         WidgetCenter.shared.reloadAllTimelines()
     }
 
