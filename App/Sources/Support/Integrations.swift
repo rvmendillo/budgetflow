@@ -416,6 +416,27 @@ struct GetDashboardJSONIntent: AppIntent {
     }
 }
 
+/// One element as JSON, shaped for SuperWidget's payload picker (and any JSON-reading widget app).
+struct GetElementDetailsIntent: AppIntent {
+    static var title: LocalizedStringResource = "Get BudgetFlow Element Details"
+    static var description = IntentDescription("Returns one element as JSON: title, text, short, value, change, changeText, caption, color, points. In SuperWidget pick the fields to show.")
+    static var openAppWhenRun = false
+
+    @Parameter(title: "Element") var element: BudgetElementEntity
+
+    func perform() async throws -> some IntentResult & ReturnsValue<String> {
+        guard let p = Integrations.loadLocal(), let flat = try? Integrations.flatJSON(p),
+              let root = (try? JSONSerialization.jsonObject(with: flat)) as? [String: Any],
+              var e = (root["elements"] as? [[String: Any]])?.first(where: { ($0["id"] as? String) == element.id }) else {
+            return .result(value: #"{"text":"Open BudgetFlow once"}"#)
+        }
+        e["updated"] = root["updated"]
+        e["currency"] = root["currency"]
+        let data = (try? JSONSerialization.data(withJSONObject: e, options: [.sortedKeys])) ?? Data()
+        return .result(value: String(decoding: data, as: UTF8.self))
+    }
+}
+
 /// Ready-made shortcuts: one per element ("Net worth from BudgetFlow"), with no setup in the Shortcuts app.
 struct BudgetFlowShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
@@ -427,6 +448,9 @@ struct BudgetFlowShortcuts: AppShortcutsProvider {
         ], shortTitle: "Element value", systemImageName: "number")
         AppShortcut(intent: GetElementNumberIntent(), phrases: ["Get \(\.$element) number from \(.applicationName)", "Get a number from \(.applicationName)"],
                     shortTitle: "Element number", systemImageName: "123.rectangle")
+        AppShortcut(intent: GetElementDetailsIntent(), phrases: ["Get \(\.$element) details from \(.applicationName)",
+                                                                 "Get element details from \(.applicationName)"],
+                    shortTitle: "Element details (SuperWidget)", systemImageName: "rectangle.3.group")
         AppShortcut(intent: GetDashboardJSONIntent(), phrases: ["Get \(.applicationName) dashboard"],
                     shortTitle: "Dashboard JSON", systemImageName: "square.grid.2x2")
     }

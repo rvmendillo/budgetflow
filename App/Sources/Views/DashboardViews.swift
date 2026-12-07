@@ -129,6 +129,7 @@ struct CustomizeDashboardView: View {
                 } footer: {
                     Text(WidgetStore.lastWidgetRun == nil ? "Add a widget: long-press the Home Screen › + › BudgetFlow. If BudgetFlow isn't in the list, iOS rejected the widget for this signing profile." : "The widget is running and reads your dashboard.")
                 }
+                SuperWidgetSection()
                 OtherWidgetAppsSection()
                 if !WidgetStore.isAvailable {
                     Section {
@@ -425,6 +426,41 @@ struct OtherWidgetAppsSection: View {
                 store.publishWidgets()
                 message = "budgetflow.json saved."
             }
+        }
+    }
+}
+
+/// SuperWidget reads BudgetFlow through the per-element shortcuts; nothing to export.
+struct SuperWidgetSection: View {
+    @EnvironmentObject private var store: FinanceStore
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        Section {
+            Button {
+                store.publishWidgets()
+                openURL(URL(string: "superwidget://")!) { opened in
+                    if !opened { openURL(URL(string: "https://apps.apple.com/app/id6444294132")!) }
+                }
+            } label: { Label("Open SuperWidget", systemImage: "square.grid.2x2.fill") }
+            VStack(alignment: .leading, spacing: 6) {
+                step(1, "In SuperWidget create a widget and choose Shortcuts as the data source.")
+                step(2, "Pick \"<element> from BudgetFlow\" for a single value, or \"<element> details from BudgetFlow\" to map title, value, change and color.")
+                step(3, "Long-press the Home Screen › + › SuperWidget and choose your widget.")
+            }
+            .font(.footnote)
+            .padding(.vertical, 2)
+        } header: {
+            Text("SuperWidget")
+        } footer: {
+            Text("Elements available now: \((store.snapshot.settings.dashboardElements ?? []).count + ElementEngine.builtIns.count). Values refresh whenever BudgetFlow opens or syncs.")
+        }
+    }
+
+    private func step(_ n: Int, _ text: String) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Text("\(n)").font(.caption.bold()).frame(width: 18, height: 18).background(Circle().fill(ElementPalette.teal.opacity(0.2)))
+            Text(text).foregroundStyle(.secondary)
         }
     }
 }
