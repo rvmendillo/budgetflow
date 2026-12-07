@@ -11,10 +11,9 @@ struct CryptoView: View {
     var body: some View {
         List {
             Section {
-                SecureField(store.hasBinanceKey ? "API key saved — paste to replace" : "API key", text: $key)
-                    .textInputAutocapitalization(.never).autocorrectionDisabled()
-                SecureField("Secret key", text: $secret)
-                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                KeychainSecureField(store.hasBinanceKey ? "API key saved — paste to replace" : "API key", text: $key)
+                KeychainSecureField("Secret key", text: $secret)
+                KeychainAutoFillHint()
                 Button("Save keys") { store.saveBinanceKeys(key: key, secret: secret); key = ""; secret = "" }
                     .disabled(key.isEmpty || secret.isEmpty)
                 if store.hasBinanceKey {

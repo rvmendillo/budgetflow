@@ -8,8 +8,8 @@ struct WalletLiveView: View {
     var body: some View {
         List {
             Section {
-                SecureField(store.walletToken == nil ? "Wallet MCP token" : "Token saved — paste to replace", text: $token)
-                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                KeychainSecureField(store.walletToken == nil ? "Wallet MCP token" : "Token saved — paste to replace", text: $token)
+                KeychainAutoFillHint()
                 Button("Save token") { store.saveWalletToken(token); token = "" }
                     .disabled(token.isEmpty)
                 if store.walletToken != nil {

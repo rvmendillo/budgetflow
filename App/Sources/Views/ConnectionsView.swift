@@ -18,7 +18,8 @@ struct ConnectionsView: View {
             Section {
                 TextField("https://your-server.example", text: $serverURL)
                     .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                SecureField(Keychain.get(BankClient.tokenAccount) == nil ? "Server token" : "Server token (saved)", text: $token)
+                KeychainSecureField(Keychain.get(BankClient.tokenAccount) == nil ? "Server token" : "Server token (saved)", text: $token)
+                KeychainAutoFillHint()
                 Button("Save connector settings") { saveAndTest() }
                     .disabled(serverURL.isEmpty)
                 if let health {
