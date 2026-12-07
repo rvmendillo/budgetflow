@@ -3,6 +3,13 @@
 <plist version="1.0">
 <dict>
 	<key>com.apple.security.application-groups</key>
-	<array><string>group.com.example.BudgetFlow</string></array>
+	<array>
+		<string>group.com.example.BudgetFlow</string>
+		<string>group.8d7156489e35861d.1</string>
+		<string>group.8d7156489e35861d.2</string>
+		<string>group.8d7156489e35861d.3</string>
+		<string>group.8d7156489e35861d.4</string>
+		<string>group.8d7156489e35861d.5</string>
+	</array>
 </dict>
 </plist>

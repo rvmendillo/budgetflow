@@ -120,6 +120,14 @@ struct CustomizeDashboardView: View {
                     }
                 }
 
+                Section {
+                    LabeledContent("App Group", value: WidgetStore.isAvailable ? WidgetStore.appGroup : "Not available")
+                    LabeledContent("Groups in signing profile", value: "\(WidgetStore.profileAppGroups().count)")
+                } header: {
+                    Text("Home-screen widget")
+                } footer: {
+                    Text(WidgetStore.isAvailable ? "Widgets can read your dashboard. Add one: long-press the Home Screen › + › BudgetFlow." : "Widgets can't read your dashboard with this signature.")
+                }
                 if !WidgetStore.isAvailable {
                     Section {
                         Text("Home-screen widgets need an App Group. Sign with a profile that includes one (Feather keeps the profile's groups) so the widget can read your dashboard.")
