@@ -34,9 +34,14 @@ enum Integrations {
 
     /// Writes the internal copy and, if a folder is chosen, budgetflow.json there.
     static func publish(_ payload: WidgetPayload) {
+        let old = loadLocal()?.elements.map { $0.element.id + $0.element.title }
         if let data = try? JSONEncoder().encode(payload) {
             try? FileManager.default.createDirectory(at: localURL.deletingLastPathComponent(), withIntermediateDirectories: true)
             try? data.write(to: localURL, options: .atomic)
+        }
+        // New or renamed elements → refresh the per-element shortcuts.
+        if old != payload.elements.map({ $0.element.id + $0.element.title }) {
+            BudgetFlowShortcuts.updateAppShortcutParameters()
         }
         guard let folder = folderURL, let data = try? flatJSON(payload) else { return }
         write(data, named: fileName, in: folder)
@@ -411,8 +416,17 @@ struct GetDashboardJSONIntent: AppIntent {
     }
 }
 
+/// Ready-made shortcuts: one per element ("Net worth from BudgetFlow"), with no setup in the Shortcuts app.
 struct BudgetFlowShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
+        AppShortcut(intent: GetElementValueIntent(), phrases: [
+            "Get \(\.$element) from \(.applicationName)",
+            "\(\.$element) in \(.applicationName)",
+            "What's my \(\.$element) in \(.applicationName)",
+            "Get a value from \(.applicationName)",
+        ], shortTitle: "Element value", systemImageName: "number")
+        AppShortcut(intent: GetElementNumberIntent(), phrases: ["Get \(\.$element) number from \(.applicationName)", "Get a number from \(.applicationName)"],
+                    shortTitle: "Element number", systemImageName: "123.rectangle")
         AppShortcut(intent: GetDashboardJSONIntent(), phrases: ["Get \(.applicationName) dashboard"],
                     shortTitle: "Dashboard JSON", systemImageName: "square.grid.2x2")
     }

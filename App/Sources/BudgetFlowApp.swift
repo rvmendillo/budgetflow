@@ -16,6 +16,7 @@ struct BudgetFlowApp: App {
             _store = StateObject(wrappedValue: FinanceStore(directory: dir))
         } else {
             _store = StateObject(wrappedValue: FinanceStore())
+            LocalAPIServer.shared.start()
         }
     }
 
@@ -35,6 +36,11 @@ struct BudgetFlowApp: App {
                 }
                 .onChange(of: scenePhase) { _, phase in
                     lock.scenePhaseChanged(phase)
+                    if phase == .background { LocalAPIServer.shared.enteredBackground() }
+                    if phase == .active, !ProcessInfo.processInfo.arguments.contains("-uiTesting") {
+                        LocalAPIServer.shared.endBackground()
+                        LocalAPIServer.shared.start()
+                    }
                     if phase == .active {
                         store.scanDropFolder()
                         if !ProcessInfo.processInfo.arguments.contains("-uiTesting") { store.autoSyncWallet() }
