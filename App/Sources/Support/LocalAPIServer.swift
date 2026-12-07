@@ -58,6 +58,23 @@ final class LocalAPIServer {
         return nil
     }
 
+    static let serviceName = "BudgetFlow"
+
+    /// The iPhone's mDNS host name (e.g. "Rick-iPhone.local"), stable while the IP changes.
+    static var localHostName: String? {
+        var buf = [CChar](repeating: 0, count: 256)
+        guard gethostname(&buf, buf.count) == 0 else { return nil }
+        var name = String(cString: buf)
+        guard !name.isEmpty, name != "localhost" else { return nil }
+        if !name.hasSuffix(".local") { name += ".local" }
+        return name
+    }
+
+    /// e.g. http://Rick-iPhone.local:8765/<key>
+    static var lanNameURL: String? {
+        localHostName.map { "http://\($0):\(port)/\(lanKey)" }
+    }
+
     func restart() { stop(); start() }
 
     func start() {
@@ -71,6 +88,10 @@ final class LocalAPIServer {
             ? try? NWListener(using: params, on: NWEndpoint.Port(rawValue: Self.port)!)
             : try? NWListener(using: params)
         guard let l = listenerOrNil else { return }
+        if Self.lanEnabled {
+            // Advertise on the network so the URL can use the iPhone's .local name instead of its IP.
+            l.service = NWListener.Service(name: Self.serviceName, type: "_http._tcp")
+        }
         l.newConnectionHandler = { [weak self] c in self?.handle(c) }
         l.stateUpdateHandler = { [weak self] state in
             switch state {
@@ -117,8 +138,8 @@ final class LocalAPIServer {
                 c.send(content: Data(head.utf8) + deny, completion: .contentProcessed { _ in c.cancel() })
                 return
             }
-            let (status, body) = self.route(method: parts.first.map(String.init) ?? "GET", path: path)
-            var head = "HTTP/1.1 \(status)\r\nContent-Type: application/json; charset=utf-8\r\n"
+            let (status, body, type) = self.route(method: parts.first.map(String.init) ?? "GET", path: path)
+            var head = "HTTP/1.1 \(status)\r\nContent-Type: \(type)\r\n"
             head += "Content-Length: \(body.count)\r\nAccess-Control-Allow-Origin: *\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
             c.send(content: Data(head.utf8) + body, completion: .contentProcessed { _ in c.cancel() })
         }
@@ -134,9 +155,11 @@ final class LocalAPIServer {
         }
     }
 
-    func route(method: String, path rawPath: String) -> (String, Data) {
+    /// Returns (status, body, content type). Any path can end with JSON keys to drill in:
+    /// /value/Net worth/text → plain "₱467,307"; /elements/Spent this month/points/0/value → plain number.
+    func route(method: String, path rawPath: String) -> (String, Data, String) {
         guard method == "GET" else { return error("405 Method Not Allowed", "Only GET") }
-        let path = (rawPath.split(separator: "?").first.map(String.init) ?? rawPath).removingPercentEncoding ?? rawPath
+        let path = rawPath.split(separator: "?").first.map(String.init) ?? rawPath
         guard let payload = Integrations.loadLocal(), let flat = try? Integrations.flatJSON(payload),
               let root = (try? JSONSerialization.jsonObject(with: flat)) as? [String: Any],
               let elements = root["elements"] as? [[String: Any]] else {
@@ -145,24 +168,48 @@ final class LocalAPIServer {
         func find(_ key: String) -> [String: Any]? {
             elements.first { ($0["id"] as? String) == key || ($0["title"] as? String)?.lowercased() == key.lowercased() }
         }
-        let comps = path.split(separator: "/").map(String.init)
+        let comps = path.split(separator: "/").map { String($0).removingPercentEncoding ?? String($0) }
+        let base: Any
+        let rest: ArraySlice<String>
         switch comps.first {
-        case nil, "dashboard": return ok(flat)
+        case nil:
+            base = root; rest = []
+        case "dashboard":
+            base = root; rest = comps.dropFirst()
         case "elements" where comps.count == 1:
             return json(elements.map { ["id": $0["id"] ?? "", "title": $0["title"] ?? "", "text": $0["text"] ?? ""] })
         case "elements":
             guard let e = find(comps[1]) else { return error("404 Not Found", "No element \(comps[1])") }
-            return json(e)
+            base = e; rest = comps.dropFirst(2)
         case "value" where comps.count > 1:
             guard let e = find(comps[1]) else { return error("404 Not Found", "No element \(comps[1])") }
             var v: [String: Any] = ["title": e["title"] ?? "", "text": e["text"] ?? "", "short": e["short"] ?? "", "updated": root["updated"] ?? ""]
-            v["value"] = e["value"]; v["change"] = e["change"]
-            return json(v.compactMapValues { $0 })
-        default: return error("404 Not Found", "Try /dashboard, /elements, /value/<title>")
+            v["value"] = e["value"]; v["change"] = e["change"]; v["changeText"] = e["changeText"]; v["caption"] = e["caption"]
+            base = v.compactMapValues { $0 }; rest = comps.dropFirst(2)
+        default:
+            return error("404 Not Found", "Try /dashboard, /elements, /value/<title>, optionally followed by /<key>")
+        }
+        var node: Any = base
+        for key in rest {
+            if let d = node as? [String: Any], let next = d[key] { node = next; continue }
+            if let a = node as? [Any], let i = Int(key), a.indices.contains(i) { node = a[i]; continue }
+            if let a = node as? [[String: Any]], let hit = a.first(where: { ($0["label"] as? String)?.lowercased() == key.lowercased() }) { node = hit; continue }
+            return error("404 Not Found", "No key \(key)")
+        }
+        switch node {
+        case let s as String: return ("200 OK", Data(s.utf8), "text/plain; charset=utf-8")
+        case let n as NSNumber:
+            let text = CFGetTypeID(n) == CFBooleanGetTypeID() ? (n.boolValue ? "true" : "false") : n.stringValue
+            return ("200 OK", Data(text.utf8), "text/plain; charset=utf-8")
+        default: return json(node)
         }
     }
 
-    private func ok(_ d: Data) -> (String, Data) { ("200 OK", d) }
-    private func json(_ o: Any) -> (String, Data) { ("200 OK", (try? JSONSerialization.data(withJSONObject: o, options: [.sortedKeys])) ?? Data("{}".utf8)) }
-    private func error(_ status: String, _ msg: String) -> (String, Data) { (status, (try? JSONSerialization.data(withJSONObject: ["error": msg])) ?? Data()) }
+    private let jsonType = "application/json; charset=utf-8"
+    private func json(_ o: Any) -> (String, Data, String) {
+        ("200 OK", (try? JSONSerialization.data(withJSONObject: o, options: [.sortedKeys, .fragmentsAllowed])) ?? Data("{}".utf8), jsonType)
+    }
+    private func error(_ status: String, _ msg: String) -> (String, Data, String) {
+        (status, (try? JSONSerialization.data(withJSONObject: ["error": msg])) ?? Data(), jsonType)
+    }
 }

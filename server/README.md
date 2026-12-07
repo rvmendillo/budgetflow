@@ -59,6 +59,7 @@ Reading uses a random read-only key in the URL, no token:
 - `GET /widget/<key>/dashboard` — everything
 - `GET /widget/<key>/elements` — id, title, text
 - `GET /widget/<key>/value/<id or title>` — `{title, text, short, value, change, changeText, updated}`
+- Add JSON keys to the path to get a plain value: `/widget/<key>/value/Net%20worth/text` → `₱467,307`, `/elements/<title>/points/0/value`, `/dashboard/updated`
 
 `POST /v1/widget/rotate` issues a new key (the old URL stops working); `DELETE /v1/widget` removes the feed.
 Anyone with the URL can read those numbers, so serve the server over HTTPS and share the URL only with your widget apps.

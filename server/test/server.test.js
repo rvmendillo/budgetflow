@@ -381,6 +381,10 @@ test('widget feed: push with token, read with key, rotate', async () => {
     assert.equal(v.text, '₱467,307');
     assert.equal(v.value, 467307);
     assert.equal((await (await fetch(`${url}${put.path}/elements`)).json()).length, 1);
+    assert.equal(await (await fetch(`${url}${put.path}/value/Net%20worth/text`)).text(), '₱467,307');
+    assert.equal(await (await fetch(`${url}${put.path}/elements/builtin-networth/value`)).text(), '467307');
+    assert.equal(await (await fetch(`${url}${put.path}/dashboard/currency`)).text(), 'PHP');
+    assert.equal((await fetch(`${url}${put.path}/value/Net%20worth/nope`)).status, 404);
     assert.equal((await fetch(`${url}/widget/${'0'.repeat(32)}/dashboard`)).status, 404);
     const rot = await (await fetch(`${url}/v1/widget/rotate`, { method: 'POST', headers: auth })).json();
     assert.notEqual(rot.path, put.path);

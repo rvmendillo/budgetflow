@@ -118,15 +118,34 @@ export function createApp(config, { providers: injected } = {}) {
       const feed = store.getMeta('widget');
       if (!feed) return sendJSON(res, 503, { error: 'no_data', message: 'Open BudgetFlow once to publish the dashboard.' });
       const elements = Array.isArray(feed.elements) ? feed.elements : [];
-      const find = (k) => { const d = decodeURIComponent(k).toLowerCase(); return elements.find((e) => e.id === d || String(e.title).toLowerCase() === d); };
+      const find = (k) => { const d = k.toLowerCase(); return elements.find((e) => e.id === k || String(e.title).toLowerCase() === d); };
       const kind = m[2] || 'dashboard';
-      if (kind === 'dashboard') return sendJSON(res, 200, feed);
-      if (kind === 'elements' && !m[3]) return sendJSON(res, 200, elements.map((e) => ({ id: e.id, title: e.title, text: e.text })));
-      const e = m[3] ? find(m[3]) : null;
-      if (!e) return sendJSON(res, 404, { error: 'no_element' });
-      if (kind === 'elements') return sendJSON(res, 200, e);
-      return sendJSON(res, 200, { title: e.title, text: e.text, short: e.short, value: e.value ?? null, change: e.change ?? null,
-        changeText: e.changeText ?? null, updated: feed.updated });
+      const parts = (m[3] || '').split('/').filter(Boolean).map((p) => decodeURIComponent(p));
+      let node; let keys;
+      if (kind === 'dashboard') { node = feed; keys = parts; }
+      else if (kind === 'elements' && parts.length === 0) return sendJSON(res, 200, elements.map((e) => ({ id: e.id, title: e.title, text: e.text })));
+      else {
+        const e = find(parts[0]);
+        if (!e) return sendJSON(res, 404, { error: 'no_element' });
+        node = kind === 'elements' ? e : { title: e.title, text: e.text, short: e.short, value: e.value ?? null, change: e.change ?? null,
+          changeText: e.changeText ?? null, caption: e.caption ?? null, updated: feed.updated };
+        keys = parts.slice(1);
+      }
+      // Trailing keys drill in: /value/Net worth/text → plain "₱467,307" (no JSON parsing needed).
+      for (const k of keys) {
+        if (Array.isArray(node)) {
+          const i = Number(k);
+          node = Number.isInteger(i) ? node[i] : node.find((p) => p && String(p.label).toLowerCase() === k.toLowerCase());
+        } else if (node && typeof node === 'object' && Object.hasOwn(node, k)) node = node[k];
+        else node = undefined;
+        if (node === undefined) return sendJSON(res, 404, { error: 'no_key', message: `No key ${k}` });
+      }
+      if (node === null || typeof node !== 'object') {
+        const text = node === null ? '' : String(node);
+        res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Length': Buffer.byteLength(text) });
+        return res.end(text);
+      }
+      return sendJSON(res, 200, node);
     }
 
     // App API.

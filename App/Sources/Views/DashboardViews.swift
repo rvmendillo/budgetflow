@@ -532,7 +532,7 @@ struct RemoteWidgetSection: View {
 struct WiFiAPISection: View {
     @State private var on = LocalAPIServer.lanEnabled
     @State private var base = LocalAPIServer.lanBaseURL
-    @State private var copied = false
+    @State private var copied: String?
 
     var body: some View {
         Section {
@@ -540,11 +540,13 @@ struct WiFiAPISection: View {
                 LocalAPIServer.lanEnabled = v; on = v; base = LocalAPIServer.lanBaseURL
             }))
             if on {
+                if let name = LocalAPIServer.lanNameURL {
+                    urlRow("Stable name", name + "/value/Net%20worth/text")
+                }
                 if let base {
-                    Text(base + "/value/Net%20worth").font(.caption.monospaced()).textSelection(.enabled)
-                    Button(copied ? "Copied" : "Copy URL") { UIPasteboard.general.string = base + "/value/Net%20worth"; copied = true }
+                    urlRow("IP address", base + "/value/Net%20worth/text")
                     Button("New key (old URL stops working)") {
-                        LocalAPIServer.rotateKey(); self.base = LocalAPIServer.lanBaseURL; copied = false
+                        LocalAPIServer.rotateKey(); self.base = LocalAPIServer.lanBaseURL; copied = nil
                     }
                 } else {
                     Text("Not connected to Wi-Fi.").font(.caption).foregroundStyle(.secondary)
@@ -553,8 +555,20 @@ struct WiFiAPISection: View {
         } header: {
             Text("Wi-Fi endpoint")
         } footer: {
-            Text("Other devices on the same Wi-Fi can read your numbers at this address (plain HTTP, read-only, key in the URL). Answers while BudgetFlow is open or just left — iOS pauses it soon after. Endpoints: /dashboard, /elements, /value/<title>.")
+            Text("""
+            The .local name keeps working when the IP changes (Macs, iPhones and most apps resolve it). Other devices on the same Wi-Fi can read your numbers here (plain HTTP, read-only, key in the URL). Answers while BudgetFlow is open or just left.
+            Add a key to skip parsing: /value/<title>/text → "₱467,307", /value/<title>/value → 467307, /value/<title>/change, /elements/<title>/points/0/value, /dashboard/updated.
+            """)
         }
         .onAppear { base = LocalAPIServer.lanBaseURL }
+    }
+
+    private func urlRow(_ label: String, _ url: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label).font(.caption.weight(.semibold))
+            Text(url).font(.caption.monospaced()).textSelection(.enabled)
+            Button(copied == url ? "Copied" : "Copy") { UIPasteboard.general.string = url; copied = url }
+                .font(.caption).buttonStyle(.bordered)
+        }
     }
 }
