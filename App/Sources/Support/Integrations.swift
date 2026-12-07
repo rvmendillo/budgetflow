@@ -92,7 +92,8 @@ enum Integrations {
     /// Writes the widget scripts next to budgetflow.json.
     static func installScripts(in folder: URL) -> [String] {
         var written: [String] = []
-        for (name, body) in [("budgetflow_pyto_widget.py", pytoScript), ("budgetflow_pythonista_widget.py", pythonistaScript)] {
+        for (name, body) in [("budgetflow_pyto_widget.py", pytoScript), ("budgetflow_pythonista_widget.py", pythonistaScript),
+                             ("budgetflow_api.py", apiScript)] {
             if write(Data(body.utf8), named: name, in: folder) { written.append(name) }
         }
         return written
@@ -136,6 +137,70 @@ enum Integrations {
     fill(widget.large_layout, 6)
     wd.schedule_next_reload(timedelta(minutes=30))
     wd.show_widget(widget)
+    """#
+
+    static let apiScript = #"""
+    # BudgetFlow local API (FastAPI) — serves budgetflow.json to API-based widget apps (e.g. SuperWidget "API").
+    # Run in Pyto, or on a computer that syncs this iCloud Drive folder:
+    #   pip install fastapi uvicorn
+    #   python budgetflow_api.py            -> http://127.0.0.1:8765  (this device only)
+    #   BUDGETFLOW_HOST=0.0.0.0 BUDGETFLOW_TOKEN=<long random string> python budgetflow_api.py   (LAN, token required)
+    # Endpoints:
+    #   GET /dashboard                 whole file
+    #   GET /elements                  list of {id, title, text}
+    #   GET /elements/{id_or_title}    one element (title match ignores case)
+    #   GET /value/{id_or_title}       {"text": "₱467,307", "value": 467307.0, "change": ...}
+    import json, os, secrets
+    from fastapi import FastAPI, HTTPException, Header
+    import uvicorn
+
+    HERE = os.path.dirname(os.path.abspath(__file__))
+    PATH = os.environ.get("BUDGETFLOW_JSON", os.path.join(HERE, "budgetflow.json"))
+    HOST = os.environ.get("BUDGETFLOW_HOST", "127.0.0.1")
+    PORT = int(os.environ.get("BUDGETFLOW_PORT", "8765"))
+    TOKEN = os.environ.get("BUDGETFLOW_TOKEN", "")
+
+    if HOST not in ("127.0.0.1", "localhost") and not TOKEN:
+        raise SystemExit("Refusing to listen on the network without BUDGETFLOW_TOKEN (your finances would be readable by anyone on the LAN).")
+
+    app = FastAPI(title="BudgetFlow local API")
+
+    def load(authorization):
+        if TOKEN and not secrets.compare_digest(authorization or "", "Bearer " + TOKEN):
+            raise HTTPException(401, "Missing or wrong bearer token")
+        try:
+            with open(PATH) as f:
+                return json.load(f)
+        except FileNotFoundError:
+            raise HTTPException(503, "budgetflow.json not found — open BudgetFlow and choose this folder")
+
+    def find(data, key):
+        for e in data["elements"]:
+            if e["id"] == key or e["title"].lower() == key.lower():
+                return e
+        raise HTTPException(404, "No element " + key)
+
+    @app.get("/dashboard")
+    def dashboard(authorization: str = Header(None)):
+        return load(authorization)
+
+    @app.get("/elements")
+    def elements(authorization: str = Header(None)):
+        return [{"id": e["id"], "title": e["title"], "text": e["text"]} for e in load(authorization)["elements"]]
+
+    @app.get("/elements/{key}")
+    def element(key: str, authorization: str = Header(None)):
+        return find(load(authorization), key)
+
+    @app.get("/value/{key}")
+    def value(key: str, authorization: str = Header(None)):
+        data = load(authorization)
+        e = find(data, key)
+        return {"title": e["title"], "text": e["text"], "short": e["short"], "value": e.get("value"),
+                "change": e.get("change"), "updated": data["updated"]}
+
+    if __name__ == "__main__":
+        uvicorn.run(app, host=HOST, port=PORT)
     """#
 
     static let pythonistaScript = #"""

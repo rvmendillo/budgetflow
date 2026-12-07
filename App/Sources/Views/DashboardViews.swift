@@ -413,6 +413,7 @@ struct OtherWidgetAppsSection: View {
         } footer: {
             Text("""
             Pyto / Pythonista: pick the app's folder in Files (iCloud Drive › Pyto or Pythonista 3). BudgetFlow keeps budgetflow.json there up to date and can add a ready-made widget script. In Pyto add a "Run Script" widget; in Pythonista pick the script under Settings › Widget.
+            Local API: "Install widget scripts" also adds budgetflow_api.py (FastAPI). Run it in Pyto or on a computer syncing that folder; it serves http://127.0.0.1:8765/value/<element title>.
             SuperWidget: add a Shortcuts data source and use the BudgetFlow actions "Get BudgetFlow Value" (pick an element) or "Get BudgetFlow Dashboard" (JSON).
             Values refresh whenever BudgetFlow opens or syncs.
             """)
