@@ -365,3 +365,29 @@ test('provider auth failures surface without leaking secrets', async () => {
   assert.equal(body.error, 'provider_auth');
   assert.ok(!JSON.stringify(body).includes('WRONG-KEY-123'));
 });
+
+test('widget feed: push with token, read with key, rotate', async () => {
+  const tmp = mkdtempSync(join(tmpdir(), 'bf-widget-'));
+  const app = createApp({ token: TOKEN, encryptionKey: randomBytes(32), publicBaseURL: 'https://bf.example.com', dataDir: tmp, demo: false }, { providers: {} });
+  const { server, url } = await listen(app.handler);
+  try {
+    const auth = { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' };
+    const feed = { currency: 'PHP', updated: '2026-12-07T04:00:00Z', elements: [{ id: 'builtin-networth', title: 'Net worth', text: '₱467,307', short: '₱467K', value: 467307 }] };
+    assert.equal((await fetch(`${url}/v1/widget`, { method: 'PUT', body: JSON.stringify(feed) })).status, 401);
+    const put = await (await fetch(`${url}/v1/widget`, { method: 'PUT', headers: auth, body: JSON.stringify(feed) })).json();
+    assert.match(put.path, /^\/widget\/[a-f0-9]{32}$/);
+    assert.equal(put.url, 'https://bf.example.com' + put.path);
+    const v = await (await fetch(`${url}${put.path}/value/net%20worth`)).json();
+    assert.equal(v.text, '₱467,307');
+    assert.equal(v.value, 467307);
+    assert.equal((await (await fetch(`${url}${put.path}/elements`)).json()).length, 1);
+    assert.equal((await fetch(`${url}/widget/${'0'.repeat(32)}/dashboard`)).status, 404);
+    const rot = await (await fetch(`${url}/v1/widget/rotate`, { method: 'POST', headers: auth })).json();
+    assert.notEqual(rot.path, put.path);
+    assert.equal((await fetch(`${url}${put.path}/dashboard`)).status, 404);
+    assert.equal((await fetch(`${url}${rot.path}/dashboard`)).status, 200);
+  } finally {
+    server.close();
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});

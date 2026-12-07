@@ -37,7 +37,20 @@ struct BankClient {
         self.token = token
     }
 
-    private func request(_ path: String, method: String = "GET", body: Encodable? = nil) async throws -> Data {
+    struct WidgetFeedResponse: Decodable { let url: String }
+
+    /// Publishes the dashboard so widget apps can read it at a keyed URL while the iPhone app is closed.
+    func putWidgetFeed(_ json: Data) async throws -> WidgetFeedResponse {
+        try JSONDecoder().decode(WidgetFeedResponse.self, from: try await request("/v1/widget", method: "PUT", raw: json))
+    }
+
+    func rotateWidgetKey() async throws -> WidgetFeedResponse {
+        try JSONDecoder().decode(WidgetFeedResponse.self, from: try await request("/v1/widget/rotate", method: "POST"))
+    }
+
+    func deleteWidgetFeed() async throws { _ = try await request("/v1/widget", method: "DELETE") }
+
+    private func request(_ path: String, method: String = "GET", body: Encodable? = nil, raw: Data? = nil) async throws -> Data {
         guard let url = URL(string: baseURL.absoluteString + path) else { throw Failure.badURL }
         var req = URLRequest(url: url, timeoutInterval: 60)
         req.httpMethod = method
@@ -46,6 +59,9 @@ struct BankClient {
         if let body {
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
             req.httpBody = try JSONEncoder().encode(AnyEncodable(body))
+        } else if let raw {
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.httpBody = raw
         }
         let (data, response) = try await session.data(for: req)
         guard let http = response as? HTTPURLResponse else { throw Failure.invalidResponse }

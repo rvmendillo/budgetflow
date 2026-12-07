@@ -109,6 +109,26 @@ export function createApp(config, { providers: injected } = {}) {
     }
     if (path === '/' && method === 'GET') return sendJSON(res, 200, { name: 'BudgetFlow companion server', version: VERSION });
 
+    // Widget feed: read-only, keyed URL so widget apps (SuperWidget API, Scriptable, Pythonista…) can fetch it
+    // while the iPhone app is closed. The key only reads the dashboard the app last pushed; it can't touch links.
+    if ((m = path.match(/^\/widget\/([a-f0-9]{32})(?:\/(dashboard|elements|value)(?:\/(.+))?)?$/)) && method === 'GET') {
+      const key = store.getMeta('widgetKey');
+      const given = Buffer.from(m[1]);
+      if (!key || given.length !== key.length || !timingSafeEqual(given, Buffer.from(key))) return sendJSON(res, 404, { error: 'not_found' });
+      const feed = store.getMeta('widget');
+      if (!feed) return sendJSON(res, 503, { error: 'no_data', message: 'Open BudgetFlow once to publish the dashboard.' });
+      const elements = Array.isArray(feed.elements) ? feed.elements : [];
+      const find = (k) => { const d = decodeURIComponent(k).toLowerCase(); return elements.find((e) => e.id === d || String(e.title).toLowerCase() === d); };
+      const kind = m[2] || 'dashboard';
+      if (kind === 'dashboard') return sendJSON(res, 200, feed);
+      if (kind === 'elements' && !m[3]) return sendJSON(res, 200, elements.map((e) => ({ id: e.id, title: e.title, text: e.text })));
+      const e = m[3] ? find(m[3]) : null;
+      if (!e) return sendJSON(res, 404, { error: 'no_element' });
+      if (kind === 'elements') return sendJSON(res, 200, e);
+      return sendJSON(res, 200, { title: e.title, text: e.text, short: e.short, value: e.value ?? null, change: e.change ?? null,
+        changeText: e.changeText ?? null, updated: feed.updated });
+    }
+
     // App API.
     if (!path.startsWith('/v1/')) return sendJSON(res, 404, { error: 'not_found' });
     if (!authorized(req, config.token)) return sendJSON(res, 401, { error: 'unauthorized', message: 'Missing or wrong server token.' });
@@ -123,6 +143,24 @@ export function createApp(config, { providers: injected } = {}) {
       const p = providers[m[1]];
       if (!p) return sendJSON(res, 404, { error: 'unknown_provider' });
       return sendJSON(res, 200, await p.institutions());
+    }
+    if (path === '/v1/widget' && method === 'PUT') {
+      const body = await readBody(req);
+      if (!body || !Array.isArray(body.elements)) return sendJSON(res, 400, { error: 'bad_feed', message: 'Expected {elements: [...]}.' });
+      store.setMeta('widget', body);
+      let key = store.getMeta('widgetKey');
+      if (!key) { key = randomBytes(16).toString('hex'); store.setMeta('widgetKey', key); }
+      return sendJSON(res, 200, { ok: true, path: `/widget/${key}`, url: `${config.publicBaseURL}/widget/${key}` });
+    }
+    if (path === '/v1/widget/rotate' && method === 'POST') {
+      const key = randomBytes(16).toString('hex');
+      store.setMeta('widgetKey', key);
+      return sendJSON(res, 200, { ok: true, path: `/widget/${key}`, url: `${config.publicBaseURL}/widget/${key}` });
+    }
+    if (path === '/v1/widget' && method === 'DELETE') {
+      store.setMeta('widget', null);
+      store.setMeta('widgetKey', null);
+      return sendJSON(res, 200, { ok: true });
     }
     if (path === '/v1/links' && method === 'GET') {
       return sendJSON(res, 200, store.list().map(publicLink));

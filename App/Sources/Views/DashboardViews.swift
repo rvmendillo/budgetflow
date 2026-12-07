@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import BudgetFlowCore
 
 // MARK: - Home grid
@@ -129,6 +130,7 @@ struct CustomizeDashboardView: View {
                 } footer: {
                     Text(WidgetStore.lastWidgetRun == nil ? "Add a widget: long-press the Home Screen › + › BudgetFlow. If BudgetFlow isn't in the list, iOS rejected the widget for this signing profile." : "The widget is running and reads your dashboard.")
                 }
+                RemoteWidgetSection()
                 SuperWidgetSection()
                 OtherWidgetAppsSection()
                 if !WidgetStore.isAvailable {
@@ -493,6 +495,34 @@ struct SuperWidgetSection: View {
         HStack(alignment: .top, spacing: 8) {
             Text("\(n)").font(.caption.bold()).frame(width: 18, height: 18).background(Circle().fill(ElementPalette.teal.opacity(0.2)))
             Text(text).foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// Public, read-only URL on the companion server — works while BudgetFlow is closed and from any device.
+struct RemoteWidgetSection: View {
+    @EnvironmentObject private var store: FinanceStore
+    @State private var copied = false
+
+    var body: some View {
+        Section {
+            Toggle("Publish to my BudgetFlow server", isOn: Binding(get: { store.remoteWidgetEnabled }, set: { store.remoteWidgetEnabled = $0 }))
+                .disabled(store.serverURL.isEmpty)
+            if store.remoteWidgetEnabled, let url = store.remoteWidgetURL {
+                Text(url + "/value/Net%20worth").font(.caption.monospaced()).textSelection(.enabled)
+                Button(copied ? "Copied" : "Copy URL") {
+                    UIPasteboard.general.string = url + "/value/Net%20worth"
+                    copied = true
+                }
+                Button("New URL (old one stops working)") { Task { await store.rotateRemoteWidgetKey() } }
+            }
+            if let e = store.remoteWidgetError { Text(e).font(.caption).foregroundStyle(.red) }
+        } header: {
+            Text("Endpoint outside the app")
+        } footer: {
+            Text(store.serverURL.isEmpty
+                 ? "Needs your BudgetFlow companion server (More › Connections). The server is always on, so widget apps can read your numbers while BudgetFlow is closed."
+                 : "Endpoints: /dashboard, /elements, /value/<element title>. Anyone with this URL can read these numbers (not change anything) — share it only with your widget apps. Updated every time BudgetFlow refreshes.")
         }
     }
 }

@@ -567,6 +567,48 @@ final class FinanceStore: ObservableObject {
         }
     }
 
+    // MARK: Remote widget feed (companion server)
+
+    @Published var remoteWidgetURL: String? = UserDefaults.standard.string(forKey: "widget.remoteURL")
+    @Published var remoteWidgetError: String?
+    var remoteWidgetEnabled: Bool {
+        get { UserDefaults.standard.bool(forKey: "widget.remoteEnabled") }
+        set { UserDefaults.standard.set(newValue, forKey: "widget.remoteEnabled"); objectWillChange.send()
+              if newValue { publishWidgets() } else { Task { await removeRemoteWidgetFeed() } } }
+    }
+    private var remotePushTask: Task<Void, Never>?
+
+    private func setRemoteURL(_ url: String?) {
+        remoteWidgetURL = url
+        UserDefaults.standard.set(url, forKey: "widget.remoteURL")
+    }
+
+    /// Debounced push of the flat dashboard JSON to the companion server.
+    func pushRemoteWidgetFeed(_ payload: WidgetPayload) {
+        guard remoteWidgetEnabled, let client = try? bankClient(), let json = try? Integrations.flatJSON(payload) else { return }
+        remotePushTask?.cancel()
+        remotePushTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            guard !Task.isCancelled else { return }
+            do {
+                let r = try await client.putWidgetFeed(json)
+                self?.setRemoteURL(r.url); self?.remoteWidgetError = nil
+            } catch {
+                self?.remoteWidgetError = error.localizedDescription
+            }
+        }
+    }
+
+    func rotateRemoteWidgetKey() async {
+        do { setRemoteURL(try await bankClient().rotateWidgetKey().url); remoteWidgetError = nil }
+        catch { remoteWidgetError = error.localizedDescription }
+    }
+
+    func removeRemoteWidgetFeed() async {
+        try? await bankClient().deleteWidgetFeed()
+        setRemoteURL(nil)
+    }
+
     func setLayout(_ ids: [String]) { updateSettings { $0.dashboardLayout = ids } }
 
     /// Writes every element's current value for the widgets, then asks WidgetKit to redraw.
@@ -575,6 +617,7 @@ final class FinanceStore: ObservableObject {
         let payload = WidgetPayload(currency: currency, updated: Date(), elements: elements)
         // Pyto / Pythonista file and Shortcuts actions work with any signature.
         Integrations.publish(payload)
+        pushRemoteWidgetFeed(payload)
         guard WidgetStore.isAvailable else { return }
         WidgetStore.save(payload)
         WidgetCenter.shared.reloadAllTimelines()

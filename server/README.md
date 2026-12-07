@@ -50,3 +50,15 @@ All `/v1` routes except callbacks need `Authorization: Bearer $BUDGETFLOW_TOKEN`
 - Finverse does not document the sign of `amount.value`; BudgetFlow uses `transaction_type` when present and
   otherwise treats negative values as money out. If your institution reports the opposite, set `FINVERSE_FLIP_SIGN=1`.
 - Back up `DATA_DIR` together with `BUDGETFLOW_ENCRYPTION_KEY`; without the key the stored tokens cannot be read.
+
+## Widget feed
+
+The app can publish its dashboard here (`PUT /v1/widget`, server token) so widget apps can read it while the iPhone app is closed.
+Reading uses a random read-only key in the URL, no token:
+
+- `GET /widget/<key>/dashboard` — everything
+- `GET /widget/<key>/elements` — id, title, text
+- `GET /widget/<key>/value/<id or title>` — `{title, text, short, value, change, changeText, updated}`
+
+`POST /v1/widget/rotate` issues a new key (the old URL stops working); `DELETE /v1/widget` removes the feed.
+Anyone with the URL can read those numbers, so serve the server over HTTPS and share the URL only with your widget apps.
