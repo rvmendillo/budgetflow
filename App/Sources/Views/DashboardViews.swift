@@ -130,6 +130,7 @@ struct CustomizeDashboardView: View {
                 } footer: {
                     Text(WidgetStore.lastWidgetRun == nil ? "Add a widget: long-press the Home Screen › + › BudgetFlow. If BudgetFlow isn't in the list, iOS rejected the widget for this signing profile." : "The widget is running and reads your dashboard.")
                 }
+                WiFiAPISection()
                 RemoteWidgetSection()
                 SuperWidgetSection()
                 OtherWidgetAppsSection()
@@ -524,5 +525,36 @@ struct RemoteWidgetSection: View {
                  ? "Needs your BudgetFlow companion server (More › Connections). The server is always on, so widget apps can read your numbers while BudgetFlow is closed."
                  : "Endpoints: /dashboard, /elements, /value/<element title>. Anyone with this URL can read these numbers (not change anything) — share it only with your widget apps. Updated every time BudgetFlow refreshes.")
         }
+    }
+}
+
+/// Shares the built-in API on the Wi-Fi address so other devices on the same network can read it.
+struct WiFiAPISection: View {
+    @State private var on = LocalAPIServer.lanEnabled
+    @State private var base = LocalAPIServer.lanBaseURL
+    @State private var copied = false
+
+    var body: some View {
+        Section {
+            Toggle("Share on Wi-Fi", isOn: Binding(get: { on }, set: { v in
+                LocalAPIServer.lanEnabled = v; on = v; base = LocalAPIServer.lanBaseURL
+            }))
+            if on {
+                if let base {
+                    Text(base + "/value/Net%20worth").font(.caption.monospaced()).textSelection(.enabled)
+                    Button(copied ? "Copied" : "Copy URL") { UIPasteboard.general.string = base + "/value/Net%20worth"; copied = true }
+                    Button("New key (old URL stops working)") {
+                        LocalAPIServer.rotateKey(); self.base = LocalAPIServer.lanBaseURL; copied = false
+                    }
+                } else {
+                    Text("Not connected to Wi-Fi.").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        } header: {
+            Text("Wi-Fi endpoint")
+        } footer: {
+            Text("Other devices on the same Wi-Fi can read your numbers at this address (plain HTTP, read-only, key in the URL). Answers while BudgetFlow is open or just left — iOS pauses it soon after. Endpoints: /dashboard, /elements, /value/<title>.")
+        }
+        .onAppear { base = LocalAPIServer.lanBaseURL }
     }
 }
