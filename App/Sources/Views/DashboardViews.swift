@@ -122,7 +122,7 @@ struct CustomizeDashboardView: View {
 
                 if !WidgetStore.isAvailable {
                     Section {
-                        Text("Home-screen widgets need the App Group \(WidgetStore.appGroup). Keep the app's entitlements when re-signing (Feather: don't strip entitlements) so the widget can read your dashboard.")
+                        Text("Home-screen widgets need an App Group. Sign with a profile that includes one (Feather keeps the profile's groups) so the widget can read your dashboard.")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                 }
