@@ -11,5 +11,9 @@
 		<string>group.8d7156489e35861d.4</string>
 		<string>group.8d7156489e35861d.5</string>
 	</array>
+	<key>keychain-access-groups</key>
+	<array>
+		<string>2ZDDH4HWMZ.budgetflow.shared</string>
+	</array>
 </dict>
 </plist>

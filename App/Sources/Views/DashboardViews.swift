@@ -121,12 +121,13 @@ struct CustomizeDashboardView: View {
                 }
 
                 Section {
-                    LabeledContent("App Group", value: WidgetStore.isAvailable ? WidgetStore.appGroup : "Not available")
-                    LabeledContent("Groups in signing profile", value: "\(WidgetStore.profileAppGroups().count)")
+                    LabeledContent("Data link", value: WidgetStore.route)
+                    LabeledContent("Widget last ran", value: WidgetStore.lastWidgetRun.map { $0.formatted(.relative(presentation: .named)) } ?? "Never")
+                    Button("Send data to widgets now") { store.publishWidgets() }
                 } header: {
                     Text("Home-screen widget")
                 } footer: {
-                    Text(WidgetStore.isAvailable ? "Widgets can read your dashboard. Add one: long-press the Home Screen › + › BudgetFlow." : "Widgets can't read your dashboard with this signature.")
+                    Text(WidgetStore.lastWidgetRun == nil ? "Add a widget: long-press the Home Screen › + › BudgetFlow. If BudgetFlow isn't in the list, iOS rejected the widget for this signing profile." : "The widget is running and reads your dashboard.")
                 }
                 if !WidgetStore.isAvailable {
                     Section {

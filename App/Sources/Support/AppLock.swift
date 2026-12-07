@@ -1,5 +1,6 @@
 import SwiftUI
 import LocalAuthentication
+import CryptoKit
 
 /// Locks BudgetFlow behind Face ID / Touch ID, falling back to the iPhone passcode.
 /// Settings live in UserDefaults (this device only), not in the ledger or backups.
@@ -90,6 +91,39 @@ final class AppLock: ObservableObject {
         if await authenticate(reason: "Unlock BudgetFlow") { isLocked = false }
     }
 
+    // MARK: Password login (fillable from iCloud Keychain)
+
+    /// A salted, stretched hash is kept on this device; the password itself is never stored by BudgetFlow.
+    var hasPassword: Bool { defaults.data(forKey: "appLock.pwHash") != nil }
+
+    func setPassword(_ password: String?) {
+        guard let password, !password.isEmpty else {
+            defaults.removeObject(forKey: "appLock.pwHash"); defaults.removeObject(forKey: "appLock.pwSalt")
+            objectWillChange.send(); return
+        }
+        var salt = Data(count: 16)
+        _ = salt.withUnsafeMutableBytes { SecRandomCopyBytes(kSecRandomDefault, 16, $0.baseAddress!) }
+        defaults.set(salt, forKey: "appLock.pwSalt")
+        defaults.set(Self.hash(password, salt: salt), forKey: "appLock.pwHash")
+        objectWillChange.send()
+    }
+
+    /// Unlocks with the app password. Keys protected by Face ID-only storage still ask for Face ID when used.
+    func unlock(password: String) -> Bool {
+        guard let salt = defaults.data(forKey: "appLock.pwSalt"), let stored = defaults.data(forKey: "appLock.pwHash") else { return false }
+        guard Self.hash(password, salt: salt) == stored else { lastError = "Wrong password."; return false }
+        lastError = nil
+        isLocked = false
+        Keychain.unlockedByPassword()
+        return true
+    }
+
+    private static func hash(_ password: String, salt: Data) -> Data {
+        var digest = Data(SHA256.hash(data: salt + Data(password.utf8)))
+        for _ in 0..<50_000 { digest = Data(SHA256.hash(data: digest + salt)) }
+        return digest
+    }
+
     func lockNow() { if isEnabled { isLocked = true; Keychain.forget() } }
 
     /// Biometrics first; the system offers the iPhone passcode if they fail or aren't set up.
@@ -135,6 +169,7 @@ struct LockScreen: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
+                    if lock.hasPassword { PasswordLogin(lock: lock) }
                     if let e = lock.lastError {
                         Text(e).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.horizontal)
                     }
@@ -143,6 +178,40 @@ struct LockScreen: View {
                 BrandMark(size: 72)
             }
         }
+    }
+}
+
+/// Password sign-in on the lock screen; iOS offers saved passwords from iCloud Keychain after Face ID.
+private struct PasswordLogin: View {
+    @ObservedObject var lock: AppLock
+    @State private var password = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        VStack(spacing: 10) {
+            HStack { Rectangle().frame(height: 1).opacity(0.2); Text("or").font(.caption).foregroundStyle(.secondary); Rectangle().frame(height: 1).opacity(0.2) }
+                .frame(width: 220)
+            TextField("Username", text: .constant("BudgetFlow"))
+                .textContentType(.username).frame(width: 0, height: 0).opacity(0)
+            SecureField("App password", text: $password)
+                .textContentType(.password)
+                .focused($focused)
+                .submitLabel(.go)
+                .onSubmit(login)
+                .padding(10)
+                .frame(width: 240)
+                .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10))
+            Button(action: login) {
+                Label("Log in with password", systemImage: "key.icloud").frame(minWidth: 220)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+            .disabled(password.isEmpty)
+        }
+    }
+
+    private func login() {
+        if lock.unlock(password: password) { password = "" }
     }
 }
 
@@ -161,6 +230,7 @@ struct AppLockSettings: View {
                     ForEach(AppLock.Delay.allCases) { Text($0.title).tag($0) }
                 }
                 Button("Lock now") { lock.lockNow() }
+                AppPasswordRow(lock: lock)
             }
             KeychainModePicker()
         } header: {
@@ -196,5 +266,42 @@ struct KeychainModePicker: View {
         }
         if let why = Keychain.fallbackReason { text += " " + why }
         return text
+    }
+}
+
+/// Set or remove the app password used by "Log in with password".
+struct AppPasswordRow: View {
+    @ObservedObject var lock: AppLock
+    @State private var editing = false
+    @State private var first = ""
+    @State private var second = ""
+
+    var body: some View {
+        Button(lock.hasPassword ? "Change app password" : "Add app password") { editing = true }
+        if lock.hasPassword {
+            Button("Remove app password", role: .destructive) { lock.setPassword(nil) }
+        }
+        EmptyView().sheet(isPresented: $editing) {
+            NavigationStack {
+                Form {
+                    Section {
+                        TextField("Username", text: .constant("BudgetFlow")).textContentType(.username).disabled(true)
+                        SecureField("New password", text: $first).textContentType(.newPassword)
+                        SecureField("Repeat password", text: $second).textContentType(.newPassword)
+                    } footer: {
+                        Text("Lets you log in from the lock screen without Face ID. Save it in the Passwords app (as \"BudgetFlow\") so iCloud Keychain can fill it after Face ID on any of your devices.")
+                    }
+                }
+                .navigationTitle("App password")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { editing = false } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Save") { lock.setPassword(first); first = ""; second = ""; editing = false }
+                            .disabled(first.count < 4 || first != second)
+                    }
+                }
+            }
+        }
     }
 }

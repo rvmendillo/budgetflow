@@ -54,6 +54,7 @@ struct ElementProvider: AppIntentTimelineProvider {
     }
 
     private func entry(_ c: SelectElementIntent) -> ElementEntry {
+        WidgetStore.markWidgetRan()
         guard let payload = WidgetStore.load() else { return ElementEntry(date: Date(), snapshot: nil, currency: "PHP", updated: nil) }
         let id = c.element?.id ?? "builtin-networth"
         let snap = payload.elements.first { $0.element.id == id } ?? payload.elements.first
@@ -80,7 +81,7 @@ struct ElementWidgetView: View {
             } else {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("BudgetFlow").font(.headline)
-                    Text(WidgetStore.isAvailable ? "Open the app once to load your dashboard." : "Widgets need the app's App Group entitlement. Keep entitlements when re-signing.")
+                    Text(WidgetStore.isAvailable ? "Open BudgetFlow once to load your dashboard." : "Can't reach BudgetFlow's data with this signature.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }

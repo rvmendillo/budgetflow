@@ -35,6 +35,8 @@ enum Keychain {
     private static let lock = NSLock()
     private static var cache: [String: String] = [:]
     private static var authContext: LAContext?
+    /// Set after the app password login: synced items (gated by the app, not the Keychain) become readable.
+    private static var passwordUnlocked = false
 
     /// Where keys are actually stored now.
     static var mode: KeychainMode {
@@ -61,7 +63,8 @@ enum Keychain {
         if let v = lock.locked({ cache[account] }) { return v }
         let ctx = lock.locked { authContext }
         // Synced items are gated by the app: nothing until Face ID / passcode succeeds.
-        if mode != .deviceOnly && ctx == nil { return nil }
+        if mode == .faceID && ctx == nil { return nil }
+        if mode == .iCloud && ctx == nil && !lock.locked({ passwordUnlocked }) { return nil }
         let v = read(account, context: ctx)
         if let v { lock.locked { cache[account] = v } }
         return v
@@ -83,16 +86,19 @@ enum Keychain {
         upgradeIfNeeded()
     }
 
+    static func unlockedByPassword() { lock.locked { passwordUnlocked = true } }
+
     /// Forget decrypted values when the app locks.
     static func forget() {
         guard mode != .deviceOnly else { return }
-        lock.locked { cache.removeAll(); authContext = nil }
+        lock.locked { cache.removeAll(); authContext = nil; passwordUnlocked = false }
     }
 
     /// Makes sure keys are readable, asking for Face ID / passcode once if needed.
     @discardableResult
     static func ensureUnlocked(reason: String = "Use your saved keys") async -> Bool {
         if lock.locked({ authContext != nil }) { return true }
+        if mode == .iCloud && lock.locked({ passwordUnlocked }) { return true }
         let stored = knownAccounts.contains { exists($0) }
         if !stored || (mode == .deviceOnly && preferred == .deviceOnly) { return true }
         let ctx = LAContext()
