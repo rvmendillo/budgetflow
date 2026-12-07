@@ -77,7 +77,7 @@ final class AppLock: ObservableObject {
             isObscured = true
         case .active:
             isObscured = false
-            if isEnabled, let at = backgroundedAt, Date().timeIntervalSince(at) >= Double(delay.rawValue) { isLocked = true }
+            if isEnabled, let at = backgroundedAt, Date().timeIntervalSince(at) >= Double(delay.rawValue) { isLocked = true; Keychain.forget() }
             backgroundedAt = nil
             if isLocked { Task { await unlock() } }
         @unknown default:
@@ -90,7 +90,7 @@ final class AppLock: ObservableObject {
         if await authenticate(reason: "Unlock BudgetFlow") { isLocked = false }
     }
 
-    func lockNow() { if isEnabled { isLocked = true } }
+    func lockNow() { if isEnabled { isLocked = true; Keychain.forget() } }
 
     /// Biometrics first; the system offers the iPhone passcode if they fail or aren't set up.
     private func authenticate(reason: String) async -> Bool {
@@ -107,6 +107,7 @@ final class AppLock: ObservableObject {
         do {
             let ok = try await ctx.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)
             lastError = nil
+            if ok { Keychain.adopt(ctx) }
             return ok
         } catch {
             let code = (error as? LAError)?.code
@@ -161,12 +162,53 @@ struct AppLockSettings: View {
                 }
                 Button("Lock now") { lock.lockNow() }
             }
+            KeychainModePicker()
         } header: {
             Text("Privacy")
         } footer: {
             Text(lock.isAvailable
                  ? "Asks for \(lock.methodName) when BudgetFlow opens; if it fails, your iPhone passcode works too. Balances are hidden in the app switcher either way."
                  : "Set up Face ID, Touch ID or a passcode in the iPhone's Settings to use the app lock.")
+        }
+    }
+}
+
+/// Where API keys and tokens live: this iPhone, this iPhone behind Face ID, or iCloud Keychain.
+struct KeychainModePicker: View {
+    @State private var mode = Keychain.mode
+    @State private var working = false
+    @State private var error: String?
+
+    var body: some View {
+        Picker(selection: Binding(get: { mode }, set: { change(to: $0) })) {
+            ForEach(KeychainMode.allCases) { Text($0.title).tag($0) }
+        } label: {
+            Label("Keep keys in", systemImage: "key.fill")
+        }
+        .disabled(working)
+        Text(detail).font(.caption).foregroundStyle(.secondary)
+        if let error { Text(error).font(.caption).foregroundStyle(.red) }
+    }
+
+    private var detail: String {
+        switch mode {
+        case .deviceOnly:
+            return "Wallet token, Binance keys and server token stay on this iPhone and aren't in backups."
+        case .faceID:
+            return "Keys stay on this iPhone and are decrypted only after Face ID or your passcode. Syncs ask once per unlock."
+        case .iCloud:
+            return "Keys sync through iCloud Keychain (end-to-end encrypted) to your other devices running BudgetFlow. Every device needs the same bundle ID and signing team — keep both the same when re-signing with Feather."
+                + (Keychain.iCloudKeychainLikelyAvailable ? "" : " iCloud doesn't look signed in on this iPhone.")
+        }
+    }
+
+    private func change(to new: KeychainMode) {
+        guard new != mode else { return }
+        working = true
+        Task { @MainActor in
+            if await Keychain.migrate(to: new) { mode = new; error = nil }
+            else { error = "Couldn't move your keys. They're still stored as before." }
+            working = false
         }
     }
 }
