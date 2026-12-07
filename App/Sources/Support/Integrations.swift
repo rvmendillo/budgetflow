@@ -100,41 +100,95 @@ enum Integrations {
     }
 
     static let pytoScript = #"""
-    # BudgetFlow → Pyto home-screen widget.
-    # Put this file in the same folder as budgetflow.json (BudgetFlow writes it there),
-    # then add a Pyto "Run Script" widget and choose this script.
-    # Change SHOW to the titles you want (empty = first four elements).
+    # BudgetFlow → Pyto home-screen widget, styled like the app.
+    # Keep this file next to budgetflow.json (BudgetFlow writes it), then add a Pyto "Run Script" widget.
+    # SHOW: titles to show (empty = first elements). THEME: "dark" or "light", like the app's appearance.
     import json, os
     from datetime import timedelta
     import widgets as wd
 
     SHOW = []
+    THEME = "dark"
 
     here = os.path.dirname(os.path.abspath(__file__))
     with open(os.path.join(here, "budgetflow.json")) as f:
         data = json.load(f)
-
     items = [e for e in data["elements"] if not SHOW or e["title"] in SHOW] or data["elements"]
+
+    def rgb(r, g, b):
+        return wd.Color.rgb(r / 255, g / 255, b / 255)
 
     def hex_color(h):
         h = h.lstrip("#")
-        return wd.Color.rgb(int(h[0:2], 16) / 255, int(h[2:4], 16) / 255, int(h[4:6], 16) / 255)
+        return rgb(int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))
 
-    GRAY = wd.Color.rgb(142 / 255, 142 / 255, 147 / 255)
-    BG = wd.Color.rgb(11 / 255, 27 / 255, 58 / 255)
+    DARK = THEME == "dark"
+    CARD = rgb(28, 28, 30) if DARK else rgb(255, 255, 255)        # app cards (secondary grouped background)
+    LABEL = rgb(255, 255, 255) if DARK else rgb(0, 0, 0)
+    SECONDARY = rgb(152, 152, 159) if DARK else rgb(108, 108, 112)
+    TEAL = rgb(25, 195, 177)
+    INCOME = rgb(31, 170, 110)
+    EXPENSE = rgb(232, 90, 79)
+    BAD_WHEN_UP = ("Spent", "Spending", "Card", "Subscriptions")
+
+    def f(size, bold=False):
+        return wd.Font("HelveticaNeue-Bold" if bold else "HelveticaNeue", size)
+
+    def change_text(e):
+        if e.get("changeText") is None:
+            return None
+        up = e["change"] >= 0
+        bad = up == any(e["title"].startswith(w) for w in BAD_WHEN_UP)
+        return wd.Text(text=e["changeText"], font=f(10, True), color=EXPENSE if bad else INCOME)
+
+    def bar_text(e):
+        # Tiny bar chart drawn with block characters, like the app's bars/line tiles.
+        pts = [p["value"] for p in e.get("points", [])][-12:]
+        if not pts or e["style"] not in ("bars", "line"):
+            return None
+        top = max(abs(v) for v in pts) or 1
+        blocks = " ▁▂▃▄▅▆▇█"
+        return wd.Text(text="".join(blocks[min(8, int(abs(v) / top * 8))] for v in pts), font=f(12), color=hex_color(e["color"]))
+
+    def element(layout, e, big):
+        layout.add_row([wd.Text(text=e["title"].upper(), font=f(10, True), color=SECONDARY)])
+        row = [wd.Text(text=e["short"] if not big else e["text"], font=f(22 if big else 17, True), color=hex_color(e["color"]))]
+        c = change_text(e)
+        if c:
+            row.append(c)
+        layout.add_row(row)
+        if e.get("caption"):
+            layout.add_row([wd.Text(text=e["caption"], font=f(10), color=SECONDARY)])
+        b = bar_text(e)
+        if b:
+            layout.add_row([b])
+
+    def header(layout):
+        layout.add_row([wd.Text(text="◆ BudgetFlow", font=f(11, True), color=TEAL)])
+
+    def footer(layout):
+        layout.add_row([wd.Text(text="Updated " + data["updated"][11:16] + " UTC", font=f(9), color=SECONDARY)])
 
     widget = wd.Widget()
 
-    def fill(layout, count):
-        for e in items[:count]:
-            layout.add_row([wd.Text(text=e["title"], font=wd.Font("HelveticaNeue", 11), color=GRAY)])
-            layout.add_row([wd.Text(text=e["short"], font=wd.Font("HelveticaNeue-Bold", 18), color=hex_color(e["color"]))])
-        layout.add_row([wd.Text(text="Updated " + data["updated"][11:16] + " UTC", font=wd.Font("HelveticaNeue", 9), color=GRAY)])
-        layout.set_background_color(BG)
+    small = widget.small_layout
+    element(small, items[0], True)
+    footer(small)
+    small.set_background_color(CARD)
 
-    fill(widget.small_layout, 2)
-    fill(widget.medium_layout, 3)
-    fill(widget.large_layout, 6)
+    medium = widget.medium_layout
+    header(medium)
+    for e in items[:2]:
+        element(medium, e, False)
+    medium.set_background_color(CARD)
+
+    large = widget.large_layout
+    header(large)
+    for e in items[:5]:
+        element(large, e, False)
+    footer(large)
+    large.set_background_color(CARD)
+
     wd.schedule_next_reload(timedelta(minutes=30))
     wd.show_widget(widget)
     """#
@@ -204,30 +258,91 @@ enum Integrations {
     """#
 
     static let pythonistaScript = #"""
-    # BudgetFlow → Pythonista widget.
-    # Put this file in the same folder as budgetflow.json, then in Pythonista:
-    # Settings › Widget › choose this script, and add the Pythonista widget.
-    # Run it in the app too: it shows the same view full screen.
+    # BudgetFlow → Pythonista widget, styled like the app (cards, brand colors, mini charts).
+    # Keep this file next to budgetflow.json. Pythonista: Settings › Widget › choose this script.
+    # Run it in Pythonista to preview full screen.
     import json, os
     import ui, appex
 
-    SHOW = []  # titles to show; empty = first four
+    SHOW = []        # titles to show; empty = first elements
+    THEME = "dark"   # "dark" or "light", like the app's appearance
 
     here = os.path.dirname(os.path.abspath(__file__))
     with open(os.path.join(here, "budgetflow.json")) as f:
         data = json.load(f)
-    items = [e for e in data["elements"] if not SHOW or e["title"] in SHOW] or data["elements"]
-    items = items[:4]
+    items = ([e for e in data["elements"] if not SHOW or e["title"] in SHOW] or data["elements"])[:4]
 
-    v = ui.View(frame=(0, 0, 320, 44 * len(items) + 24))
+    DARK = THEME == "dark"
+    BG = "#000000" if DARK else "#f2f2f7"          # grouped background
+    CARD = "#1c1c1e" if DARK else "#ffffff"        # cards
+    LABEL = "#ffffff" if DARK else "#000000"
+    SECONDARY = "#98989f" if DARK else "#6c6c70"
+    TEAL, NAVY, MINT = "#19c3b1", "#0b1b3a", "#7cf2c9"
+    INCOME, EXPENSE = "#1faa6e", "#e85a4f"
+    BAD_WHEN_UP = ("Spent", "Spending", "Card", "Subscriptions")
+
+
+    class Spark(ui.View):
+        """Mini bar/line chart in the element's color."""
+        def __init__(self, values, color, kind, **kw):
+            super().__init__(**kw)
+            self.values, self.color, self.kind = values, color, kind
+            self.background_color = "clear"
+
+        def draw(self):
+            v = self.values
+            if not v:
+                return
+            w, h = self.width, self.height
+            top = max(abs(x) for x in v) or 1
+            ui.set_color(self.color)
+            if self.kind == "line":
+                p = ui.Path()
+                for i, x in enumerate(v):
+                    px = i * w / max(1, len(v) - 1)
+                    py = h - abs(x) / top * (h - 2) - 1
+                    p.move_to(px, py) if i == 0 else p.line_to(px, py)
+                p.line_width = 2
+                p.stroke()
+            else:
+                bw = w / len(v)
+                for i, x in enumerate(v):
+                    bh = max(2, abs(x) / top * h)
+                    ui.Path.rounded_rect(i * bw + 1, h - bh, bw - 2, bh, 2).fill()
+
+
+    def card(e, frame):
+        c = ui.View(frame=frame, background_color=CARD, corner_radius=14)
+        x, y, w = 12, 10, frame[2] - 24
+        c.add_subview(ui.Label(frame=(x, y, w, 14), text=e["title"].upper(), font=("<system-bold>", 10), text_color=SECONDARY))
+        c.add_subview(ui.Label(frame=(x, y + 14, w, 26), text=e["text"], font=("<system-bold>", 20), text_color=e["color"]))
+        if e.get("changeText"):
+            bad = (e["change"] >= 0) == any(e["title"].startswith(t) for t in BAD_WHEN_UP)
+            lab = ui.Label(frame=(x, y + 14, w, 26), text=e["changeText"], font=("<system-bold>", 11),
+                           text_color=EXPENSE if bad else INCOME, alignment=ui.ALIGN_RIGHT)
+            c.add_subview(lab)
+        if e.get("caption"):
+            c.add_subview(ui.Label(frame=(x, y + 40, w, 14), text=e["caption"], font=("<system>", 10), text_color=SECONDARY))
+        pts = [p["value"] for p in e.get("points", [])][-14:]
+        if pts and e["style"] in ("bars", "line"):
+            c.add_subview(Spark(pts, e["color"], e["style"], frame=(w - 96 + x, y + 2, 96, 22)))
+        return c
+
+
+    W = 340
+    rows = len(items)
+    v = ui.View(frame=(0, 0, W, 34 + rows * 72 + 18), background_color=BG)
+
+    mark = ui.View(frame=(12, 10, 16, 16), background_color=NAVY, corner_radius=4)
+    mark.add_subview(ui.View(frame=(4, 4, 8, 8), background_color=TEAL, corner_radius=2))
+    v.add_subview(mark)
+    v.add_subview(ui.Label(frame=(34, 8, 200, 20), text="BudgetFlow", font=("<system-bold>", 13), text_color=LABEL))
+
     for i, e in enumerate(items):
-        t = ui.Label(frame=(12, 6 + i * 44, 180, 18), text=e["title"], font=("<system>", 12), text_color="#8e8e93")
-        val = ui.Label(frame=(12, 22 + i * 44, 296, 22), text=e["short"] + ("  " + e.get("changeText", "") if e.get("changeText") else ""),
-                       font=("<system-bold>", 18), text_color=e["color"])
-        v.add_subview(t)
-        v.add_subview(val)
-    stamp = ui.Label(frame=(12, 44 * len(items) + 4, 296, 16), text="Updated " + data["updated"][11:16] + " UTC", font=("<system>", 10), text_color="#8e8e93")
-    v.add_subview(stamp)
+        v.add_subview(card(e, (8, 34 + i * 72, W - 16, 64)))
+
+    v.add_subview(ui.Label(frame=(12, 34 + rows * 72, W - 24, 14), text="Updated " + data["updated"][11:16] + " UTC",
+                           font=("<system>", 9), text_color=SECONDARY))
 
     if appex.is_widget():
         appex.set_widget_view(v)

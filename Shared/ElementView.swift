@@ -56,6 +56,29 @@ extension DashboardElement {
     }
 }
 
+/// The app's brand colors, shared with the widget.
+enum ElementPalette {
+    static let navy = Color(red: 11 / 255, green: 27 / 255, blue: 58 / 255)
+    static let deepTeal = Color(red: 10 / 255, green: 92 / 255, blue: 122 / 255)
+    static let teal = Color(red: 25 / 255, green: 195 / 255, blue: 177 / 255)
+    static let mint = Color(red: 124 / 255, green: 242 / 255, blue: 201 / 255)
+    static let income = Color(red: 31 / 255, green: 170 / 255, blue: 110 / 255)
+    static let expense = Color(red: 232 / 255, green: 90 / 255, blue: 79 / 255)
+}
+
+/// Small version of the app's logo + name, used in widget headers.
+struct ElementBrandRow: View {
+    var body: some View {
+        HStack(spacing: 5) {
+            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                .fill(LinearGradient(colors: [ElementPalette.navy, ElementPalette.teal], startPoint: .topLeading, endPoint: .bottomTrailing))
+                .frame(width: 14, height: 14)
+                .overlay(Image(systemName: "waveform.path").font(.system(size: 8, weight: .bold)).foregroundStyle(ElementPalette.mint))
+            Text("BudgetFlow").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
+        }
+    }
+}
+
 /// Draws one element. `compact` = small widget / grid tile.
 struct ElementView: View {
     let element: DashboardElement
@@ -71,7 +94,7 @@ struct ElementView: View {
                 Spacer(minLength: 4)
                 if let c = ElementFormat.change(result.change) {
                     let good = (result.change ?? 0) >= 0 ? element.higherIsBetter : !element.higherIsBetter
-                    Text(c).font(.caption2.weight(.semibold)).foregroundStyle(good ? Color.green : Color.red)
+                    Text(c).font(.caption2.weight(.semibold)).foregroundStyle(good ? ElementPalette.income : ElementPalette.expense)
                 }
             }
             switch element.style {
@@ -135,7 +158,7 @@ struct ElementView: View {
         if result.points.isEmpty { empty } else if isTimeSeries {
             Chart(shown) { p in
                 BarMark(x: .value("When", p.label), y: .value("Value", p.value))
-                    .foregroundStyle(p.value >= 0 ? element.tint : Color.red.opacity(0.8))
+                    .foregroundStyle(p.value >= 0 ? element.tint : ElementPalette.expense)
                     .cornerRadius(2)
             }
             .chartXAxis { AxisMarks(values: .automatic(desiredCount: 4)) { _ in AxisValueLabel() } }

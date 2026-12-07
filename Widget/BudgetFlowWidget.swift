@@ -72,6 +72,7 @@ struct ElementWidgetView: View {
         Group {
             if let s = entry.snapshot {
                 VStack(alignment: .leading, spacing: 4) {
+                    if family == .systemMedium || family == .systemLarge { ElementBrandRow() }
                     ElementView(element: s.element, result: s.result, currency: entry.currency,
                                 compact: family == .systemSmall, maxPoints: family == .systemLarge ? 10 : (family == .systemMedium ? 4 : 3))
                     if family != .systemSmall, let u = entry.updated {
@@ -86,7 +87,7 @@ struct ElementWidgetView: View {
                 }
             }
         }
-        .containerBackground(for: .widget) { Color(.systemBackground) }
+        .containerBackground(for: .widget) { Color(.secondarySystemGroupedBackground) }
         .widgetURL(URL(string: "budgetflow://home"))
     }
 }
