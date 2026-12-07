@@ -392,11 +392,43 @@ private struct MultiPick: View {
 /// Pyto / Pythonista read budgetflow.json from a folder; SuperWidget uses the Shortcuts actions.
 struct OtherWidgetAppsSection: View {
     @EnvironmentObject private var store: FinanceStore
+    @Environment(\.openURL) private var openURL
     @State private var picking = false
     @State private var folder = Integrations.folderURL
     @State private var message: String?
 
+    @ViewBuilder
+    private func oneTap(_ app: String, install: URL?, refresh: URL?, hint: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Button("Install in \(app)") {
+                    store.publishWidgets()
+                    if let install { openURL(install) { ok in if !ok { message = "\(app) isn't installed or didn't accept the link." } } }
+                }
+                .buttonStyle(.borderedProminent)
+                Spacer()
+                Button("Update data") {
+                    store.publishWidgets()
+                    if let refresh { openURL(refresh) }
+                }
+                .buttonStyle(.bordered)
+            }
+            Text(hint).font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(.vertical, 2)
+    }
+
     var body: some View {
+        Section {
+            oneTap("Pythonista", install: Integrations.pythonistaInstallURL(Integrations.loadLocal()), refresh: Integrations.pythonistaRefreshURL,
+                   hint: "Opens Pythonista with the installer — tap ▶︎ Run once. Then Settings › Widget › budgetflow_pythonista_widget.py.")
+            oneTap("Pyto", install: Integrations.pytoInstallURL(Integrations.loadLocal()), refresh: Integrations.pytoRefreshURL,
+                   hint: "Installs the script in Pyto. Then add a Pyto \"Run Script\" widget and pick budgetflow_pyto_widget.py.")
+        } header: {
+            Text("One-tap install")
+        } footer: {
+            Text("Widgets also refresh themselves from BudgetFlow's built-in API whenever BudgetFlow is open or was just used. \"Update data\" pushes the latest values right away.")
+        }
         Section {
             Button(folder == nil ? "Choose Pyto or Pythonista folder" : "Change folder") { picking = true }
             if let folder {
@@ -410,7 +442,7 @@ struct OtherWidgetAppsSection: View {
             }
             if let message { Text(message).font(.caption).foregroundStyle(.secondary) }
         } header: {
-            Text("Pyto · Pythonista · SuperWidget")
+            Text("Automatic updates via Files (optional)")
         } footer: {
             Text("""
             Pyto / Pythonista: pick the app's folder in Files (iCloud Drive › Pyto or Pythonista 3). BudgetFlow keeps budgetflow.json there up to date and can add a ready-made widget script. In Pyto add a "Run Script" widget; in Pythonista pick the script under Settings › Widget.

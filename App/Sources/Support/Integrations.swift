@@ -92,6 +92,52 @@ enum Integrations {
         return try JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .sortedKeys])
     }
 
+    // MARK: One-tap install (URL schemes)
+
+    /// Python that writes the widget script and the current data into the app's Documents folder.
+    static func installerCode(script name: String, body: String, payload: WidgetPayload?) -> String {
+        let script = Data(body.utf8).base64EncodedString()
+        let json = payload.flatMap { try? flatJSON($0) }?.base64EncodedString() ?? ""
+        return """
+        import base64, os
+        d = os.path.expanduser("~/Documents")
+        open(os.path.join(d, "\(name)"), "wb").write(base64.b64decode("\(script)"))
+        j = "\(json)"
+        if j:
+            open(os.path.join(d, "budgetflow.json"), "wb").write(base64.b64decode(j))
+        print("BudgetFlow widget installed: \(name). Add the widget from the Home Screen.")
+        """
+    }
+
+    private static func encode(_ s: String) -> String {
+        var allowed = CharacterSet.urlQueryAllowed
+        allowed.remove(charactersIn: "&=+?#/")
+        return s.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
+    }
+
+    /// Pythonista shows the code and you tap Run (it never runs URL code automatically).
+    static func pythonistaInstallURL(_ payload: WidgetPayload?) -> URL? {
+        URL(string: "pythonista3://?exec=" + encode(installerCode(script: "budgetflow_pythonista_widget.py", body: pythonistaScript, payload: payload)))
+    }
+
+    /// Runs the installed script, which pulls fresh data from BudgetFlow's API while BudgetFlow is still awake.
+    static let pythonistaRefreshURL = URL(string: "pythonista3://budgetflow_pythonista_widget?action=run&args=refresh")!
+
+    static func pytoInstallURL(_ payload: WidgetPayload?) -> URL? {
+        URL(string: "pyto://x-callback/?code=" + encode(installerCode(script: "budgetflow_pyto_widget.py", body: pytoScript, payload: payload)))
+    }
+
+    static var pytoRefreshURL: URL? {
+        let code = """
+        import json, os, urllib.request
+        raw = urllib.request.urlopen("http://127.0.0.1:8765/dashboard", timeout=3).read()
+        json.loads(raw)
+        open(os.path.expanduser("~/Documents/budgetflow.json"), "wb").write(raw)
+        print("BudgetFlow data updated")
+        """
+        return URL(string: "pyto://x-callback/?code=" + encode(code))
+    }
+
     // MARK: Ready-made scripts
 
     /// Writes the widget scripts next to budgetflow.json.
@@ -115,8 +161,23 @@ enum Integrations {
     SHOW = []
     THEME = "dark"
 
+    import urllib.request
     here = os.path.dirname(os.path.abspath(__file__))
-    with open(os.path.join(here, "budgetflow.json")) as f:
+    PATH = os.path.join(here, "budgetflow.json")
+
+    def refresh():
+        # BudgetFlow's built-in API answers while the app is open or just left; otherwise keep the last file.
+        try:
+            with urllib.request.urlopen("http://127.0.0.1:8765/dashboard", timeout=1.5) as r:
+                raw = r.read()
+            json.loads(raw)
+            with open(PATH, "wb") as out:
+                out.write(raw)
+        except Exception:
+            pass
+
+    refresh()
+    with open(PATH) as f:
         data = json.load(f)
     items = [e for e in data["elements"] if not SHOW or e["title"] in SHOW] or data["elements"]
 
@@ -272,8 +333,23 @@ enum Integrations {
     SHOW = []        # titles to show; empty = first elements
     THEME = "dark"   # "dark" or "light", like the app's appearance
 
+    import urllib.request
     here = os.path.dirname(os.path.abspath(__file__))
-    with open(os.path.join(here, "budgetflow.json")) as f:
+    PATH = os.path.join(here, "budgetflow.json")
+
+    def refresh():
+        # BudgetFlow's built-in API answers while the app is open or just left; otherwise keep the last file.
+        try:
+            with urllib.request.urlopen("http://127.0.0.1:8765/dashboard", timeout=1.5) as r:
+                raw = r.read()
+            json.loads(raw)
+            with open(PATH, "wb") as out:
+                out.write(raw)
+        except Exception:
+            pass
+
+    refresh()
+    with open(PATH) as f:
         data = json.load(f)
     items = ([e for e in data["elements"] if not SHOW or e["title"] in SHOW] or data["elements"])[:4]
 
