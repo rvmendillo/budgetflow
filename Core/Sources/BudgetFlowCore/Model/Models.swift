@@ -394,6 +394,10 @@ public struct LedgerSettings: Codable, Hashable, Sendable {
     public var pendingWalletDeletes: [PendingWalletDelete]?
     /// Wallet goals the user hid (Wallet's API can't delete goals).
     public var hiddenWalletGoals: [String]?
+    /// Custom dashboard elements the user built.
+    public var dashboardElements: [DashboardElement]?
+    /// Order of elements shown on Home (built-in and custom ids). nil = default layout.
+    public var dashboardLayout: [String]?
 
     public init(referenceCurrency: String = "PHP", timeZoneID: String? = nil, forecastScope: ForecastScope = .netWorth,
                 forecastHorizonDays: Int = 90, lookbackDays: Int = 365, serverURL: String? = nil) {

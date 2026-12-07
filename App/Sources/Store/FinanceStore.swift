@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import WidgetKit
 import BudgetFlowCore
 
 /// A file that has been copied into BudgetFlow and parsed, waiting for the user to confirm the import.
@@ -79,6 +80,7 @@ final class FinanceStore: ObservableObject {
             let report = await Task.detached(priority: .userInitiated) { AnalyticsEngine.report(snapshot: snap) }.value
             guard !Task.isCancelled else { return }
             self?.report = report
+            self?.publishWidgets()
         }
         scheduleForecast()
     }
@@ -530,6 +532,50 @@ final class FinanceStore: ObservableObject {
     }
 
     // MARK: - Settings & backup
+
+    // MARK: - Dashboard elements & widgets
+
+    var dashboardElements: [DashboardElement] { ElementEngine.allElements(snapshot.settings) }
+    var dashboardLayout: [DashboardElement] { ElementEngine.layout(snapshot.settings) }
+
+    func metricExtras() -> MetricExtras {
+        guard let report else { return MetricExtras() }
+        let budgets = budgetStatuses()
+        let review = ReviewEngine.review(snapshot: snapshot, report: report, budgets: budgets, today: clock.today())
+        return MetricExtras(review: review, budgets: budgets)
+    }
+
+    func evaluate(_ e: DashboardElement) -> ElementResult {
+        ElementEngine.evaluate(e, snapshot: snapshot, report: report, extras: metricExtras())
+    }
+
+    func saveElement(_ e: DashboardElement, addToHome: Bool) {
+        updateSettings { s in
+            var list = s.dashboardElements ?? []
+            if let i = list.firstIndex(where: { $0.id == e.id }) { list[i] = e } else { list.append(e) }
+            s.dashboardElements = list
+            var layout = s.dashboardLayout ?? ElementEngine.defaultLayout
+            if addToHome && !layout.contains(e.id) { layout.append(e.id) }
+            s.dashboardLayout = layout
+        }
+    }
+
+    func deleteElement(_ id: String) {
+        updateSettings { s in
+            s.dashboardElements?.removeAll { $0.id == id }
+            s.dashboardLayout?.removeAll { $0 == id }
+        }
+    }
+
+    func setLayout(_ ids: [String]) { updateSettings { $0.dashboardLayout = ids } }
+
+    /// Writes every element's current value for the widgets, then asks WidgetKit to redraw.
+    func publishWidgets() {
+        guard WidgetStore.isAvailable else { return }
+        let elements = ElementEngine.snapshotAll(dashboardElements, snapshot: snapshot, report: report, extras: metricExtras())
+        WidgetStore.save(WidgetPayload(currency: currency, updated: Date(), elements: elements))
+        WidgetCenter.shared.reloadAllTimelines()
+    }
 
     func updateSettings(_ change: (inout LedgerSettings) -> Void) {
         mutate { change(&$0.settings) }

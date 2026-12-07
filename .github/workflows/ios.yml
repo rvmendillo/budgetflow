@@ -81,6 +81,12 @@ jobs:
             WALLET_MCP_TOKEN="$WALLET_TOKEN" build | tail -n 50
           rm -rf build/Payload && mkdir -p build/Payload
           cp -R build/dd/Build/Products/Release-iphoneos/BudgetFlow.app build/Payload/
+          # Ad-hoc sign with the entitlements (App Group) so re-signing tools like Feather keep them.
+          APP=build/Payload/BudgetFlow.app
+          codesign -f -s - --entitlements Widget/BudgetFlowWidget.entitlements "$APP/PlugIns/BudgetFlowWidget.appex"
+          codesign -f -s - --entitlements App/BudgetFlow.entitlements "$APP"
+          codesign -d --entitlements - "$APP" || true
+          ls -la "$APP/PlugIns"
           (cd build && zip -qry BudgetFlow.ipa Payload)
           plutil -p build/Payload/BudgetFlow.app/Info.plist | head -40
           ls -la build/Payload/BudgetFlow.app

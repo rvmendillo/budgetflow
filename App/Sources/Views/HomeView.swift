@@ -15,6 +15,7 @@ struct HomeView: View {
                     if store.hasData {
                         NetWorthCard()
                         AccountStrip()
+                        HomeDashboard()
                         if let report = store.report {
                             ReviewTeaser(report: report)
                             MonthCard(report: report)

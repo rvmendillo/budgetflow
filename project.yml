@@ -12,8 +12,8 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.15.0"
-    CURRENT_PROJECT_VERSION: "20"
+    MARKETING_VERSION: "0.16.0"
+    CURRENT_PROJECT_VERSION: "21"
     WALLET_MCP_TOKEN: ""
 targets:
   BudgetFlow:
@@ -23,9 +23,11 @@ targets:
     sources:
       - path: App/Sources
       - path: App/Resources
+      - path: Shared
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.example.BudgetFlow
+        CODE_SIGN_ENTITLEMENTS: App/BudgetFlow.entitlements
         PRODUCT_NAME: BudgetFlow
         INFOPLIST_FILE: App/Info.plist
         GENERATE_INFOPLIST_FILE: NO
@@ -33,6 +35,29 @@ targets:
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         TARGETED_DEVICE_FAMILY: "1"
         SUPPORTS_MACCATALYST: NO
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+    dependencies:
+      - package: BudgetFlowCore
+        product: BudgetFlowCore
+      - target: BudgetFlowWidget
+        embed: true
+  BudgetFlowWidget:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: Widget
+        excludes: ["*.entitlements", "Info.plist"]
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.BudgetFlow.Widget
+        PRODUCT_NAME: BudgetFlowWidget
+        INFOPLIST_FILE: Widget/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: Widget/BudgetFlowWidget.entitlements
+        TARGETED_DEVICE_FAMILY: "1"
+        SKIP_INSTALL: YES
         ENABLE_USER_SCRIPT_SANDBOXING: NO
     dependencies:
       - package: BudgetFlowCore
