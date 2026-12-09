@@ -764,7 +764,7 @@ final class FinanceStore: ObservableObject {
         do {
             let client = BinanceClient(apiKey: Keychain.get(FinanceStore.binanceKeyAccount), apiSecret: Keychain.get(FinanceStore.binanceSecretAccount))
             let manual = (snapshot.settings.cryptoHoldings ?? []).filter { !$0.fromExchange }
-            let fromExchange = try await client.spotBalances()
+            let fromExchange = try await client.allBalances()
             let holdings = fromExchange + manual
             guard !holdings.isEmpty else {
                 if !silent { banner = Banner(kind: .info, message: "No coins yet: save a read-only Binance API key or add holdings by hand.") }

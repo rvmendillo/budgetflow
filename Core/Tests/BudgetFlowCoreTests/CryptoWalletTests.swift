@@ -38,3 +38,19 @@ final class LiquidCryptoTests: XCTestCase {
         XCTAssertEqual(AnalyticsEngine.liquidCrypto(snap, balances: ["bn": 1000]), 1000, accuracy: 1e-9)
     }
 }
+
+final class BinanceAllWalletsTests: XCTestCase {
+    func testFundingAndEarnMerge() {
+        let funding = BinanceClient.parseFunding([["asset": "USDT", "free": "20", "locked": "0", "freeze": "5", "withdrawing": "0"]])
+        let flex = BinanceClient.parseEarn(["rows": [["asset": "USDC", "totalAmount": "30.5"]], "total": 1], amountKey: "totalAmount")
+        let locked = BinanceClient.parseEarn(["rows": [["asset": "USDT", "amount": "10"]]], amountKey: "amount")
+        let spot = [CryptoHolding(asset: "USDT", quantity: 1, fromExchange: true), CryptoHolding(asset: "LDUSDC", quantity: 30.5, fromExchange: true),
+                    CryptoHolding(asset: "LDO", quantity: 2, fromExchange: true)]
+        let merged = Dictionary(uniqueKeysWithValues: BinanceClient.mergeHoldings(spot: spot, extra: funding + flex + locked, earnRead: true).map { ($0.asset, $0.quantity) })
+        XCTAssertEqual(merged["USDT"], 36)
+        XCTAssertEqual(merged["USDC"], 30.5, "LD share dropped, Earn position counted once")
+        XCTAssertEqual(merged["LDO"], 2, "Lido is a real coin")
+        let fallback = Dictionary(uniqueKeysWithValues: BinanceClient.mergeHoldings(spot: spot, extra: funding, earnRead: false).map { ($0.asset, $0.quantity) })
+        XCTAssertEqual(fallback["USDC"], 30.5, "without Earn access the LD share stands in")
+    }
+}

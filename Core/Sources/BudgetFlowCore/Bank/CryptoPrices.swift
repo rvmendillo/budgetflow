@@ -77,8 +77,9 @@ public struct BinanceClient: Sendable {
         self.apiSecret = apiSecret
     }
 
-    func get(_ url: URL, headers: [String: String] = [:]) async throws -> Any {
+    func get(_ url: URL, headers: [String: String] = [:], method: String = "GET") async throws -> Any {
         var req = URLRequest(url: url, timeoutInterval: 30)
+        req.httpMethod = method
         for (k, v) in headers { req.setValue(v, forHTTPHeaderField: k) }
         let (data, resp) = try await URLSession.shared.data(for: req)
         let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
@@ -122,7 +123,7 @@ public struct BinanceClient: Sendable {
     }
 
     /// Spot balances (free + locked) via a read-only API key; dust below 1e-8 is dropped.
-    public func spotBalances(now: Date = Date()) async throws -> [CryptoHolding] {
+    public func spotBalances(now: Date = Date(), keepEarnPrefix: Bool = false) async throws -> [CryptoHolding] {
         guard let key = apiKey, let secret = apiSecret, !key.isEmpty, !secret.isEmpty else { return [] }
         let query = "omitZeroBalances=true&recvWindow=10000&timestamp=\(Int64(now.timeIntervalSince1970 * 1000))"
         let signature = HMAC.sha256Hex(key: secret, message: query)
@@ -132,16 +133,71 @@ public struct BinanceClient: Sendable {
             guard let asset = b["asset"] as? String else { return nil }
             let qty = (Double(b["free"] as? String ?? "") ?? 0) + (Double(b["locked"] as? String ?? "") ?? 0)
             // Binance Simple Earn positions show as LD<asset> in spot; count them as the underlying coin.
-            let name = asset.hasPrefix("LD") && asset.count > 2 ? String(asset.dropFirst(2)) : asset
+            let name = !keepEarnPrefix && BinanceClient.isEarnShare(asset) ? String(asset.dropFirst(2)) : asset
             return qty > 1e-8 ? CryptoHolding(asset: name, quantity: qty, fromExchange: true) : nil
         }
     }
 
-    func signedGet(_ path: String, params: String = "", now: Date) async throws -> Any {
+    /// Funding, Simple Earn (flexible + locked) and spot, merged per coin. Earn shows in spot as LD<coin>,
+    /// so those spot rows are dropped when the Earn positions were read directly.
+    public func allBalances(now: Date = Date()) async throws -> [CryptoHolding] {
+        let spot = try await spotBalances(now: now, keepEarnPrefix: true)
+        var extra: [CryptoHolding] = []
+        if let rows = try? await signedGet("/sapi/v1/asset/get-funding-asset", now: now, method: "POST") as? [[String: Any]] {
+            extra += BinanceClient.parseFunding(rows)
+        }
+        var earnRead = false
+        if let obj = try? await signedGet("/sapi/v1/simple-earn/flexible/position", params: "size=100", now: now) {
+            extra += BinanceClient.parseEarn(obj, amountKey: "totalAmount"); earnRead = true
+        }
+        if let obj = try? await signedGet("/sapi/v1/simple-earn/locked/position", params: "size=100", now: now) {
+            extra += BinanceClient.parseEarn(obj, amountKey: "amount")
+        }
+        return BinanceClient.mergeHoldings(spot: spot, extra: extra, earnRead: earnRead)
+    }
+
+    /// "LDUSDT" = Simple Earn share of USDT. Real coins starting with LD (Lido's LDO) are not.
+    public static func isEarnShare(_ asset: String) -> Bool {
+        asset.hasPrefix("LD") && asset.count > 3 && !["LDO"].contains(asset)
+    }
+
+    public static func parseFunding(_ rows: [[String: Any]]) -> [CryptoHolding] {
+        rows.compactMap { r in
+            guard let asset = r["asset"] as? String else { return nil }
+            let qty = ["free", "locked", "freeze", "withdrawing"].reduce(0.0) { $0 + (Double(r[$1] as? String ?? "") ?? 0) }
+            return qty > 1e-8 ? CryptoHolding(asset: asset, quantity: qty, fromExchange: true) : nil
+        }
+    }
+
+    public static func parseEarn(_ obj: Any, amountKey: String) -> [CryptoHolding] {
+        guard let rows = (obj as? [String: Any])?["rows"] as? [[String: Any]] else { return [] }
+        return rows.compactMap { r in
+            guard let asset = r["asset"] as? String else { return nil }
+            let qty = Double(r[amountKey] as? String ?? "") ?? (r[amountKey] as? Double ?? 0)
+            return qty > 1e-8 ? CryptoHolding(asset: asset, quantity: qty, fromExchange: true) : nil
+        }
+    }
+
+    /// Merges per coin. Spot "LD" rows are Earn shares: dropped if Earn was read directly, else renamed to the coin.
+    public static func mergeHoldings(spot: [CryptoHolding], extra: [CryptoHolding], earnRead: Bool) -> [CryptoHolding] {
+        var merged: [String: Double] = [:]
+        for h in spot {
+            if isEarnShare(h.asset) {
+                if earnRead { continue }
+                merged[String(h.asset.dropFirst(2)), default: 0] += h.quantity
+            } else {
+                merged[h.asset, default: 0] += h.quantity
+            }
+        }
+        for h in extra { merged[h.asset, default: 0] += h.quantity }
+        return merged.sorted { $0.key < $1.key }.map { CryptoHolding(asset: $0.key, quantity: $0.value, fromExchange: true) }
+    }
+
+    func signedGet(_ path: String, params: String = "", now: Date, method: String = "GET") async throws -> Any {
         guard let key = apiKey, let secret = apiSecret, !key.isEmpty, !secret.isEmpty else { throw CryptoError.badResponse("no API key") }
         let query = (params.isEmpty ? "" : params + "&") + "recvWindow=10000&timestamp=\(Int64(now.timeIntervalSince1970 * 1000))"
         let signature = HMAC.sha256Hex(key: secret, message: query)
-        return try await get(URL(string: "https://api.binance.com\(path)?\(query)&signature=\(signature)")!, headers: ["X-MBX-APIKEY": key])
+        return try await get(URL(string: "https://api.binance.com\(path)?\(query)&signature=\(signature)")!, headers: ["X-MBX-APIKEY": key], method: method)
     }
 
     /// Value of every Binance wallet in USDT — the same totals the Binance app sums into its estimated balance.
