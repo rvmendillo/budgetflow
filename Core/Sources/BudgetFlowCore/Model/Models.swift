@@ -378,6 +378,10 @@ public struct LedgerSettings: Codable, Hashable, Sendable {
     /// Account whose balance is the live market value of `cryptoHoldings` (e.g. "Binance").
     public var cryptoAccountID: String?
     public var cryptoHoldings: [CryptoHolding]?
+    /// Reference-currency value of 1 USDT at the last crypto sync; prices stablecoins for the emergency fund.
+    public var cryptoUSDTRate: Double?
+    /// Coins in the crypto account counted as liquid money (emergency fund). nil = the default stablecoins.
+    public var liquidCryptoAssets: [String]?
     public var cryptoValuedAt: Date?
     /// Wallet category name → spending nature ("must", "need", "want").
     public var categoryNature: [String: String]?

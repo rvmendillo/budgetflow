@@ -176,6 +176,7 @@ public struct BinanceClient: Sendable {
         snapshot.settings.cryptoAccountID = accountID
         snapshot.settings.cryptoHoldings = holdings
         snapshot.settings.cryptoValuedAt = valuation.asOf
+        snapshot.settings.cryptoUSDTRate = valuation.usdtRate
         guard let i = snapshot.accounts.firstIndex(where: { $0.id == accountID }) else { return }
         let rate = LedgerMerger.referenceRate(for: snapshot.accounts[i], transactions: snapshot.transactions,
                                               referenceCurrency: snapshot.settings.referenceCurrency)

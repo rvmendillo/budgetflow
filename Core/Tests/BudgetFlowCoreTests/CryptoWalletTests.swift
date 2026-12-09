@@ -18,3 +18,23 @@ final class CryptoWalletTests: XCTestCase {
         XCTAssertEqual(BinanceClient.withWallets(spot, walletsUSDT: [:], manualValue: 10).total, spot.total)
     }
 }
+
+final class LiquidCryptoTests: XCTestCase {
+    func testStablecoinsCountAsLiquid() {
+        var snap = LedgerSnapshot()
+        snap.settings.referenceCurrency = "PHP"
+        snap.accounts = [FinanceAccount(id: "bn", name: "Binance", kind: .crypto, currency: "PHP")]
+        let holdings = [CryptoHolding(asset: "USDT", quantity: 100), CryptoHolding(asset: "USDC", quantity: 50), CryptoHolding(asset: "BTC", quantity: 0.01)]
+        let valuation = BinanceClient.value(holdings, prices: ["USDT": 1, "USDC": 1, "BTC": 90_000], usdtRate: 58)
+        BinanceClient.apply(valuation, holdings: holdings, accountID: "bn", into: &snap)
+        let balances = LedgerMerger.referenceBalances(snap)
+        XCTAssertEqual(AnalyticsEngine.liquidCrypto(snap, balances: balances), 150 * 58, accuracy: 1)
+        XCTAssertEqual(AnalyticsEngine.report(snapshot: snap).liquid, 150 * 58, accuracy: 1)
+
+        snap.settings.liquidCryptoAssets = ["USDT"]
+        XCTAssertEqual(AnalyticsEngine.liquidCrypto(snap, balances: balances), 100 * 58, accuracy: 1)
+
+        // Never more than the account is worth.
+        XCTAssertEqual(AnalyticsEngine.liquidCrypto(snap, balances: ["bn": 1000]), 1000, accuracy: 1e-9)
+    }
+}

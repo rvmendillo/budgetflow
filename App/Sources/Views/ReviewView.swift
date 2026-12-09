@@ -90,7 +90,7 @@ struct ReviewView: View {
             } header: {
                 Text("Position")
             } footer: {
-                Text("Averages use the last three complete months.")
+                Text("Liquid money includes USDT and USDC held on Binance. Averages use the last three complete months.")
             }
 
             if let s = r.split, s.income > 0 {
