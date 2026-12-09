@@ -380,6 +380,8 @@ public struct LedgerSettings: Codable, Hashable, Sendable {
     public var cryptoHoldings: [CryptoHolding]?
     /// Reference-currency value of 1 USDT at the last crypto sync; prices stablecoins for the emergency fund.
     public var cryptoUSDTRate: Double?
+    /// Binance's own total (reference currency) at the last crypto sync.
+    public var cryptoValueTotal: Double?
     /// Coins in the crypto account counted as liquid money (emergency fund). nil = the default stablecoins.
     public var liquidCryptoAssets: [String]?
     public var cryptoValuedAt: Date?

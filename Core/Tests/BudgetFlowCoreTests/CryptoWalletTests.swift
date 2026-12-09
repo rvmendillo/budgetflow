@@ -27,15 +27,22 @@ final class LiquidCryptoTests: XCTestCase {
         let holdings = [CryptoHolding(asset: "USDT", quantity: 100), CryptoHolding(asset: "USDC", quantity: 50), CryptoHolding(asset: "BTC", quantity: 0.01)]
         let valuation = BinanceClient.value(holdings, prices: ["USDT": 1, "USDC": 1, "BTC": 90_000], usdtRate: 58)
         BinanceClient.apply(valuation, holdings: holdings, accountID: "bn", into: &snap)
-        let balances = LedgerMerger.referenceBalances(snap)
-        XCTAssertEqual(AnalyticsEngine.liquidCrypto(snap, balances: balances), 150 * 58, accuracy: 1)
+        XCTAssertEqual(AnalyticsEngine.liquidCrypto(snap), 150 * 58, accuracy: 1)
         XCTAssertEqual(AnalyticsEngine.report(snapshot: snap).liquid, 150 * 58, accuracy: 1)
 
         snap.settings.liquidCryptoAssets = ["USDT"]
-        XCTAssertEqual(AnalyticsEngine.liquidCrypto(snap, balances: balances), 100 * 58, accuracy: 1)
+        XCTAssertEqual(AnalyticsEngine.liquidCrypto(snap), 100 * 58, accuracy: 1)
 
-        // Never more than the account is worth.
-        XCTAssertEqual(AnalyticsEngine.liquidCrypto(snap, balances: ["bn": 1000]), 1000, accuracy: 1e-9)
+        // A Wallet sync zeroing the account balance must not drop the stablecoins.
+        snap.accounts[0].reconciliation = Reconciliation(balance: 0, asOf: Date(), source: .bank)
+        XCTAssertEqual(AnalyticsEngine.liquidCrypto(snap), 100 * 58, accuracy: 1)
+
+        // Never more than the exchange's own total.
+        snap.settings.cryptoValueTotal = 1000
+        XCTAssertEqual(AnalyticsEngine.liquidCrypto(snap), 1000, accuracy: 1e-9)
+
+        snap.settings.cryptoHoldings = [CryptoHolding(asset: "BTC", quantity: 1)]
+        XCTAssertNotNil(AnalyticsEngine.liquidCryptoDetail(snap).reason)
     }
 }
 

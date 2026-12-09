@@ -83,6 +83,12 @@ struct ReviewView: View {
             Section {
                 LabeledContent("Net worth", value: Fmt.money(report.netWorth, code: code))
                 LabeledContent("Liquid money", value: Fmt.money(report.liquid, code: code))
+                let lc = AnalyticsEngine.liquidCryptoDetail(store.snapshot)
+                if let why = lc.reason {
+                    LabeledContent("Stablecoins in emergency fund") { Text(why).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.trailing) }
+                } else {
+                    LabeledContent("Incl. stablecoins (" + lc.coins.keys.sorted().joined(separator: ", ") + ")", value: Fmt.money(lc.value, code: code))
+                }
                 LabeledContent("Card & loan balances", value: Fmt.money(-report.debt, code: code))
                 if r.debtsNet != 0 { LabeledContent("Personal debts (net)", value: Fmt.signedMoney(r.debtsNet, code: code)) }
                 LabeledContent("Avg monthly income", value: Fmt.money(r.averageMonthlyIncome, code: code))
@@ -90,7 +96,7 @@ struct ReviewView: View {
             } header: {
                 Text("Position")
             } footer: {
-                Text("Liquid money includes USDT and USDC held on Binance. Averages use the last three complete months.")
+                Text("Liquid money includes USDT and USDC on Binance (Spot, Funding and Earn), valued at the last crypto sync. Averages use the last three complete months.")
             }
 
             if let s = r.split, s.income > 0 {

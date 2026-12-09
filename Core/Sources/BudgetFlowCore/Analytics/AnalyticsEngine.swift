@@ -97,17 +97,36 @@ public enum AnalyticsEngine {
     /// Default coins counted as cash-like: USD stablecoins.
     public static let defaultLiquidCrypto: Set<String> = ["USDT", "USDC"]
 
-    /// Stablecoins held in the crypto account count as liquid money (emergency fund, runway).
-    /// Capped at the crypto account's balance so a stale holding list can't overstate it.
-    public static func liquidCrypto(_ snapshot: LedgerSnapshot, balances: [String: Double]) -> Double {
-        let s = snapshot.settings
-        guard let id = s.cryptoAccountID, let rate = s.cryptoUSDTRate, rate > 0,
-              let account = snapshot.accounts.first(where: { $0.id == id }), !account.isArchived, !account.kind.isLiquid else { return 0 }
-        let assets = Set((s.liquidCryptoAssets ?? Array(defaultLiquidCrypto)).map { $0.uppercased() })
-        let qty = (s.cryptoHoldings ?? []).filter { assets.contains($0.asset.uppercased()) }.reduce(0) { $0 + $1.quantity }
-        guard qty > 0 else { return 0 }
-        return min(qty * rate, max(0, balances[id] ?? 0))
+    public struct LiquidCrypto: Sendable {
+        public var value: Double
+        /// Coin → quantity counted.
+        public var coins: [String: Double]
+        /// Why nothing is counted, when value is 0.
+        public var reason: String?
     }
+
+    /// Stablecoins held on the exchange count as liquid money (emergency fund, runway).
+    /// Capped at the exchange's own last total so a stale holding list can't overstate it.
+    public static func liquidCryptoDetail(_ snapshot: LedgerSnapshot) -> LiquidCrypto {
+        let s = snapshot.settings
+        func none(_ why: String) -> LiquidCrypto { LiquidCrypto(value: 0, coins: [:], reason: why) }
+        guard let id = s.cryptoAccountID, let account = snapshot.accounts.first(where: { $0.id == id }) else {
+            return none("No crypto account chosen yet.")
+        }
+        if account.isArchived { return none("The crypto account is archived.") }
+        if account.kind.isLiquid { return none("\(account.name) is already counted in full as a liquid account.") }
+        guard let rate = s.cryptoUSDTRate, rate > 0 else { return none("Waiting for the next crypto sync.") }
+        let assets = Set((s.liquidCryptoAssets ?? Array(defaultLiquidCrypto)).map { $0.uppercased() })
+        var coins: [String: Double] = [:]
+        for h in s.cryptoHoldings ?? [] where assets.contains(h.asset.uppercased()) { coins[h.asset.uppercased(), default: 0] += h.quantity }
+        let qty = coins.values.reduce(0, +)
+        guard qty > 0 else { return none("No \(assets.sorted().joined(separator: "/")) found in the last crypto sync.") }
+        var value = qty * rate
+        if let total = s.cryptoValueTotal, total > 0 { value = min(value, total) }
+        return LiquidCrypto(value: value, coins: coins, reason: nil)
+    }
+
+    public static func liquidCrypto(_ snapshot: LedgerSnapshot) -> Double { liquidCryptoDetail(snapshot).value }
 
     public static func report(snapshot: LedgerSnapshot, scope: ForecastScope? = nil, now: Date = Date()) -> InsightReport {
         let clock = DayClock(timeZone: snapshot.settings.timeZone)
@@ -122,7 +141,7 @@ public enum AnalyticsEngine {
             if a.kind.isLiquid { liquid += max(0, b) }
             if a.kind.isLiability && b < 0 { debt += -b }
         }
-        liquid += liquidCrypto(snapshot, balances: refBalances)
+        liquid += liquidCrypto(snapshot)
         guard !flows.isEmpty else {
             return InsightReport(firstDay: today, lastDay: today, dataAgeDays: 0, coveredDays: 0, months: [], categoriesLast30: [],
                                  categoriesThisMonth: [], savingsRate: [], largeExpenses: [],
