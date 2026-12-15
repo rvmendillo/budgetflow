@@ -35,6 +35,7 @@ public struct CryptoBandPoint: Identifiable, Hashable, Sendable {
     public var p10: Double
     public var p50: Double
     public var p90: Double
+    public init(day: Int, p10: Double, p50: Double, p90: Double) { self.day = day; self.p10 = p10; self.p50 = p50; self.p90 = p90 }
 }
 
 public struct CryptoForecastResult: Sendable {
