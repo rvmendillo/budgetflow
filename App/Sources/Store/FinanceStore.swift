@@ -137,6 +137,7 @@ final class FinanceStore: ObservableObject {
                 let r = CryptoForecast.run(holdings: holdings, usdtRate: rate, closes: closes, horizon: horizon, trend: trend)
                 let cash = reuse ?? ForecastEngine.run(snapshot: snap, request: ForecastRequest(scope: .everyday, horizonDays: horizon,
                                                                                             lookbackDays: snap.settings.lookbackDays, scenario: scen))
+                guard let cash else { return (r, [], []) }
                 let bands = CryptoForecast.cashBands(cash, today: cash.origin, horizon: r.horizon)
                 let median = bands.enumerated().map { CryptoBandPoint(day: $0.offset, p10: $0.element.p10, p50: $0.element.p50, p90: $0.element.p90) }
                 return (r, CryptoForecast.combine(cash: bands, crypto: r), median)
