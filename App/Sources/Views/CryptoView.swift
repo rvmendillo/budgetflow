@@ -24,6 +24,9 @@ struct CryptoView: View {
             } footer: {
                 Text("Use a key with only “Enable Reading”. Stored in this iPhone's Keychain and sent only to api.binance.com. Spot and Simple Earn flexible balances are read.")
             }
+            Section {
+                NavigationLink { CryptoForecastView() } label: { Label("Crypto forecast", systemImage: "chart.line.uptrend.xyaxis") }
+            }
             Section("Valued into") {
                 Picker("Account", selection: Binding(get: { store.cryptoAccountID ?? "" }, set: { id in store.updateSettings { $0.cryptoAccountID = id } })) {
                     ForEach(store.snapshot.accounts) { Text($0.name).tag($0.id) }

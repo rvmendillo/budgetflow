@@ -25,6 +25,14 @@ final class FinanceStore: ObservableObject {
     @Published private(set) var report: InsightReport?
     @Published private(set) var forecast: ForecastResult?
     @Published private(set) var forecastRunning = false
+    @Published private(set) var cryptoForecast: CryptoForecastResult?
+    @Published private(set) var cryptoCombined: [CryptoBandPoint] = []
+    @Published private(set) var cryptoCashMedian: [CryptoBandPoint] = []
+    @Published private(set) var cryptoForecastRunning = false
+    @Published private(set) var cryptoForecastError: String?
+    @Published var cryptoTrend: CryptoTrend = .none { didSet { runCryptoForecast() } }
+    private var closesCache: (at: Date, closes: [String: [Double]])?
+    private var cryptoTask: Task<Void, Never>?
     @Published var scenario = ForecastScenario() { didSet { scheduleForecast() } }
     @Published var horizonDays: Int { didSet { snapshot.settings.forecastHorizonDays = horizonDays; persist(); scheduleForecast() } }
     @Published var banner: Banner?
@@ -99,6 +107,46 @@ final class FinanceStore: ObservableObject {
             guard !Task.isCancelled else { return }
             self?.forecast = result
             self?.forecastRunning = false
+        }
+    }
+
+    /// Crypto price-movement forecast plus net worth with crypto (cash from the everyday forecast).
+    func runCryptoForecast(refresh: Bool = false) {
+        cryptoTask?.cancel()
+        let holdings = snapshot.settings.cryptoHoldings ?? []
+        guard !holdings.isEmpty else { cryptoForecast = nil; cryptoCombined = []; return }
+        let snap = snapshot, horizon = horizonDays, trend = cryptoTrend
+        let rate = snap.settings.cryptoUSDTRate ?? 1
+        let cached = (!refresh && closesCache.map { Date().timeIntervalSince($0.at) < 12 * 3600 } == true) ? closesCache?.closes : nil
+        let reuse = snap.settings.forecastScope == .everyday ? forecast : nil
+        let scen = scenario
+        cryptoForecastRunning = true
+        cryptoForecastError = nil
+        cryptoTask = Task { [weak self] in
+            var closes = cached ?? [:]
+            var failed: [String] = []
+            if cached == nil {
+                let client = BinanceClient()
+                for asset in Set(holdings.map { $0.asset.uppercased() }).subtracting(BinanceClient.stablecoins).sorted() {
+                    do { closes[asset] = try await client.dailyCloses(asset: asset, days: 365) } catch { failed.append(asset) }
+                }
+                if failed.isEmpty || !closes.isEmpty { self?.closesCache = (Date(), closes) }
+            }
+            guard !Task.isCancelled else { return }
+            let result = await Task.detached(priority: .userInitiated) { () -> (CryptoForecastResult, [CryptoBandPoint], [CryptoBandPoint]) in
+                let r = CryptoForecast.run(holdings: holdings, usdtRate: rate, closes: closes, horizon: horizon, trend: trend)
+                let cash = reuse ?? ForecastEngine.run(snapshot: snap, request: ForecastRequest(scope: .everyday, horizonDays: horizon,
+                                                                                            lookbackDays: snap.settings.lookbackDays, scenario: scen))
+                let bands = CryptoForecast.cashBands(cash, today: cash.origin, horizon: r.horizon)
+                let median = bands.enumerated().map { CryptoBandPoint(day: $0.offset, p10: $0.element.p10, p50: $0.element.p50, p90: $0.element.p90) }
+                return (r, CryptoForecast.combine(cash: bands, crypto: r), median)
+            }.value
+            guard !Task.isCancelled, let self else { return }
+            self.cryptoForecast = result.0
+            self.cryptoCombined = result.1
+            self.cryptoCashMedian = result.2
+            self.cryptoForecastRunning = false
+            if !failed.isEmpty { self.cryptoForecastError = "Couldn't load prices for \(failed.joined(separator: ", ")); held at today's value." }
         }
     }
 

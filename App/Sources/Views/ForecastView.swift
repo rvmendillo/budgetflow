@@ -10,6 +10,19 @@ struct ForecastView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     ForecastControls()
+                    if store.cryptoAccountID != nil {
+                        NavigationLink { CryptoForecastView() } label: {
+                            BFCard {
+                                HStack {
+                                    SectionTitle(title: "Crypto forecast", systemImage: "bitcoinsign.circle")
+                                    Spacer()
+                                    Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+                                }
+                                Text("Binance price movement, and net worth with crypto.").font(.footnote).foregroundStyle(.secondary)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
                     if let f = store.forecast {
                         ForecastSummary(forecast: f)
                         ForecastChartCard(forecast: f)

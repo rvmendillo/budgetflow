@@ -111,6 +111,29 @@ public struct BinanceClient: Sendable {
         throw lastError ?? CryptoError.badResponse("no host")
     }
 
+    /// Daily closing prices in USDT (oldest first) from public klines; no key needed.
+    public func dailyCloses(asset: String, days: Int = 365) async throws -> [Double] {
+        let sym = "\(asset.uppercased())USDT"
+        var lastError: Error?
+        for host in priceHosts {
+            do {
+                let obj = try await get(URL(string: "\(host)/api/v3/klines?symbol=\(sym)&interval=1d&limit=\(min(1000, max(2, days)))")!)
+                return BinanceClient.parseKlines(obj)
+            } catch { lastError = error }
+        }
+        throw lastError ?? CryptoError.badResponse("no host")
+    }
+
+    /// Close price (index 4) of each kline row.
+    public static func parseKlines(_ obj: Any) -> [Double] {
+        guard let rows = obj as? [[Any]] else { return [] }
+        return rows.compactMap { r in
+            guard r.count > 4 else { return nil }
+            if let s = r[4] as? String { return Double(s) }
+            return r[4] as? Double
+        }
+    }
+
     /// Fiat value of 1 USDT (e.g. PHP), from CoinGecko — Binance has no PHP spot market.
     public func usdtRate(fiat: String) async throws -> Double {
         let code = fiat.lowercased()
