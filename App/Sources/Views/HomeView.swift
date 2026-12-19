@@ -6,6 +6,9 @@ struct HomeView: View {
     @EnvironmentObject private var store: FinanceStore
     var selectTab: (AppTab) -> Void
     @State private var showPicker = false
+    @State private var customizingHome = false
+
+    private var sections: Set<String> { Set(store.snapshot.settings.homeSections ?? []) }
 
     var body: some View {
         NavigationStack {
@@ -14,15 +17,21 @@ struct HomeView: View {
                     BrandHeader(subtitle: subtitle)
                     if store.hasData {
                         NetWorthCard()
-                        AccountStrip()
+                        NeedsAttentionCard()
+                        if sections.contains("accounts") { AccountStrip() }
                         HomeDashboard()
                         if let report = store.report {
-                            ReviewTeaser(report: report)
-                            MonthCard(report: report)
+                            if sections.contains("review") { ReviewTeaser(report: report) }
+                            if sections.contains("month") { MonthCard(report: report) }
                         }
-                        ForecastTeaser(open: { selectTab(.forecast) })
-                        BudgetsTeaser()
+                        if sections.contains("forecast") { ForecastTeaser(open: { selectTab(.plan) }) }
+                        if sections.contains("budgets") { BudgetsTeaser() }
                         RecentRecords(open: { selectTab(.records) })
+                        Button { customizingHome = true } label: {
+                            Label("Customize Home", systemImage: "slider.horizontal.3").frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("customizeHome")
                     } else {
                         EmptyLedgerCard(importAction: { showPicker = true }, sampleAction: { store.loadSampleData() })
                     }
@@ -31,6 +40,7 @@ struct HomeView: View {
             }
             .background(Color(.systemGroupedBackground))
             .toolbar(.hidden, for: .navigationBar)
+            .sheet(isPresented: $customizingHome) { HomeSectionsEditor() }
             .sheet(isPresented: $showPicker) {
                 CopyDocumentPicker(onPick: { url in
                     showPicker = false
@@ -91,27 +101,17 @@ struct NetWorthCard: View {
                 .accessibilityIdentifier("netWorth")
             HStack(spacing: 18) {
                 metric("Liquid", r?.liquid ?? 0)
-                metric("Card & loan debt", (r?.debt ?? 0) > 0.005 ? -(r?.debt ?? 0) : 0)
-                if let days = r?.runway.days {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Runway").font(.caption).foregroundStyle(.white.opacity(0.7))
-                        Text("\(Int(days)) days").font(.subheadline.weight(.semibold)).foregroundStyle(.white)
-                    }
+                metric("Last 30 days", (r?.last30Income ?? 0) - (r?.last30Expense ?? 0))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Saving").font(.caption).foregroundStyle(.white.opacity(0.7))
+                    Text(Fmt.percent(r?.last30SavingsRate)).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
                 }
-            }
-            if store.snapshot.accounts.contains(where: needsBalance) {
-                Label("Some balances come from records only — set real balances in More › Accounts.", systemImage: "exclamationmark.circle")
-                    .font(.caption).foregroundStyle(.white.opacity(0.85))
             }
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Brand.heroGradient, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(alignment: .topTrailing) { BrandMark(size: 34, showsBackground: false).padding(14).opacity(0.9) }
-    }
-
-    private func needsBalance(_ a: FinanceAccount) -> Bool {
-        !a.isArchived && !a.kind.isLiability && a.reconciliation == nil && (store.balances[a.id] ?? 0) < -0.005
     }
 
     private func metric(_ title: String, _ value: Double) -> some View {
@@ -267,9 +267,9 @@ struct RecentRecords: View {
                 Spacer()
                 Button("See all", action: open).font(.callout)
             }
-            ForEach(store.snapshot.transactions.prefix(6)) { t in
+            ForEach(store.snapshot.transactions.prefix(3)) { t in
                 TransactionRow(transaction: t)
-                if t.id != store.snapshot.transactions.prefix(6).last?.id { Divider() }
+                if t.id != store.snapshot.transactions.prefix(3).last?.id { Divider() }
             }
         }
     }
@@ -299,5 +299,94 @@ struct ReviewTeaser: View {
             }
         }
         .buttonStyle(.plain)
+    }
+}
+
+
+/// Up to three things worth acting on now; everything else stays off Home.
+struct NeedsAttentionCard: View {
+    @EnvironmentObject private var store: FinanceStore
+
+    struct Item: Identifiable { let id: String; let icon: String; let color: Color; let text: String }
+
+    var items: [Item] {
+        var out: [Item] = []
+        if let r = store.report, r.dataAgeDays > 3 {
+            out.append(Item(id: "stale", icon: "clock.badge.exclamationmark", color: Brand.warning, text: "Records end \(r.dataAgeDays) days ago. Import or sync to stay current."))
+        }
+        if let f = store.forecast, f.monteCarlo.probabilityBelowZero >= 0.1 {
+            out.append(Item(id: "risk", icon: "exclamationmark.triangle.fill", color: Brand.expense,
+                            text: "\(Fmt.percent(f.monteCarlo.probabilityBelowZero)) chance of dropping below zero within \(store.horizonDays) days."))
+        }
+        for s in store.budgetStatuses() where s.limit > 0 && s.spent > s.limit {
+            out.append(Item(id: "budget-\(s.id)", icon: "gauge.with.dots.needle.100percent", color: Brand.expense,
+                            text: "\(s.budget.name) is over budget by \(Fmt.money(s.spent - s.limit, code: store.currency))."))
+        }
+        let today = store.clock.today()
+        if let r = store.report {
+            let bills = r.recurring.filter { $0.isActive && $0.direction < 0 }
+                .compactMap { s in s.nextOccurrences(after: today - 1, through: today + 7).first.map { (s, $0) } }
+                .sorted { $0.1 < $1.1 }
+            if let bill = bills.first {
+                let (s, day) = bill
+                out.append(Item(id: "bill-\(s.id)", icon: "calendar.badge.clock", color: Brand.indigo,
+                                text: "\(s.title) (~\(Fmt.money(s.typicalAmount, code: store.currency))) is due \(day == today ? "today" : Fmt.day(day))."))
+            }
+        }
+        let balances = store.balances
+        if store.snapshot.accounts.contains(where: { !$0.isArchived && !$0.kind.isLiability && $0.reconciliation == nil && (balances[$0.id] ?? 0) < -0.005 }) {
+            out.append(Item(id: "balances", icon: "building.columns", color: Brand.warning, text: "Some balances come from records only. Set real balances in More › Accounts."))
+        }
+        return Array(out.prefix(3))
+    }
+
+    var body: some View {
+        let list = items
+        BFCard {
+            SectionTitle(title: list.isEmpty ? "All clear" : "Needs attention", systemImage: list.isEmpty ? "checkmark.seal" : "bell.badge")
+            if list.isEmpty {
+                Text("No overspending, upcoming risks or stale data.").font(.footnote).foregroundStyle(.secondary)
+            }
+            ForEach(list) { i in
+                Label { Text(i.text).font(.subheadline).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: i.icon).foregroundStyle(i.color) }
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Lets the user put optional cards back on Home.
+struct HomeSectionsEditor: View {
+    @EnvironmentObject private var store: FinanceStore
+    @Environment(\.dismiss) private var dismiss
+
+    private let options: [(id: String, title: String, icon: String)] = [
+        ("accounts", "Account balances", "building.columns"), ("review", "Financial health", "heart.text.square"),
+        ("month", "Latest 30 days", "calendar"), ("forecast", "Forecast", "chart.line.uptrend.xyaxis"),
+        ("budgets", "Budgets", "gauge.with.dots.needle.50percent"),
+    ]
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(options, id: \.id) { o in
+                        Toggle(isOn: Binding(get: { (store.snapshot.settings.homeSections ?? []).contains(o.id) }, set: { on in
+                            store.updateSettings { s in
+                                var set = s.homeSections ?? []
+                                if on { if !set.contains(o.id) { set.append(o.id) } } else { set.removeAll { $0 == o.id } }
+                                s.homeSections = set
+                            }
+                        })) { Label(o.title, systemImage: o.icon) }
+                    }
+                } footer: {
+                    Text("Everything here is also in Insights or Plan. Dashboard elements are customized from the Dashboard header.")
+                }
+            }
+            .navigationTitle("Customize Home")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }
+        .presentationDetents([.medium])
     }
 }

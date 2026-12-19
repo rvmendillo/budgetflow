@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BudgetFlow API</title>
+<style>
+:root{--bg:#fff;--fg:#10233F;--muted:#5b6b80;--line:#e3e8ef;--accent:#0E8C83;--code:#f4f6f9}
+@media (prefers-color-scheme:dark){:root{--bg:#0d1520;--fg:#e8eef6;--muted:#9fb0c4;--line:#22303f;--accent:#3cc7bb;--code:#16212e}}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 -apple-system,system-ui,sans-serif}
+main{max-width:860px;margin:0 auto;padding:32px 16px}
+h1{font-size:28px;margin:0 0 4px}h2{margin-top:36px;font-size:18px}
+.muted{color:var(--muted)}code,pre{background:var(--code);border-radius:8px;font:13px ui-monospace,Menlo,monospace}
+code{padding:1px 5px}pre{padding:12px;overflow:auto}
+.op{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:10px 0}
+.m{display:inline-block;min-width:58px;font-weight:700;font-size:12px;color:var(--accent)}
+details summary{cursor:pointer}
+</style></head><body><main>
+<h1>BudgetFlow API</h1>
+<p class="muted">Forecasting and analytics for personal-finance ledgers. Base URL is this server. Spec: <a href="/v1/openapi.json">/v1/openapi.json</a></p>
+<h2>Quick start</h2>
+<pre>curl -s $BASE/v1/forecast \
+  -H "Authorization: Bearer bf_live_…" -H "Content-Type: application/json" \
+  -d '{"currency":"PHP","accounts":[{"id":"main","balance":50000}],
+       "transactions":[{"date":"2025-03-15","amount":25000,"category":"Salary"},
+                       {"date":"2025-03-16","amount":-820.5,"category":"Food"}],
+       "horizon_days":90}'</pre>
+<p>Create keys in the app (More › Developer API) or with <code>POST /v1/keys</code> using your license token. Errors look like <code>{"error":{"code","message","request_id"}}</code>. Send <code>Idempotency-Key</code> to make retries safe. <code>429</code> responses carry <code>Retry-After</code>.</p>
+<h2>Endpoints</h2>
+<div id="ops" class="muted">Loading…</div>
+<script>
+fetch('/v1/openapi.json').then(r=>r.json()).then(s=>{
+  const el=document.getElementById('ops');el.textContent='';el.classList.remove('muted');
+  for(const [p,ops] of Object.entries(s.paths)) for(const [m,o] of Object.entries(ops)){
+    const d=document.createElement('div');d.className='op';
+    const h=document.createElement('div');
+    const mm=document.createElement('span');mm.className='m';mm.textContent=m.toUpperCase();
+    const c=document.createElement('code');c.textContent=p;
+    const t=document.createElement('span');t.textContent=' — '+(o.summary||'');
+    h.append(mm,c,t);d.append(h);
+    if(o.requestBody){const det=document.createElement('details');const sm=document.createElement('summary');sm.textContent='Request schema';
+      const pre=document.createElement('pre');let sc=o.requestBody.content['application/json'].schema;
+      if(sc.$ref)sc=s.components.schemas[sc.$ref.split('/').pop()];pre.textContent=JSON.stringify(sc,null,1);det.append(sm,pre);d.append(det)}
+    el.append(d)}
+}).catch(()=>{document.getElementById('ops').textContent='Could not load the spec.'});
+</script>
+</main></body></html>

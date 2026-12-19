@@ -2,12 +2,14 @@ import SwiftUI
 import BudgetFlowCore
 
 enum AppTab: Hashable {
-    case home, records, insights, forecast, more
+    case home, records, insights, plan, more
 }
 
 struct RootView: View {
     @EnvironmentObject private var store: FinanceStore
+    @EnvironmentObject private var license: LicenseStore
     @State private var tab: AppTab = .home
+    @AppStorage("planPage") private var planPage: PlanHubView.Page = .plan
     @Environment(\.verticalSizeClass) private var verticalSize
 
     var body: some View {
@@ -20,21 +22,27 @@ struct RootView: View {
 
     private var tabs: some View {
         TabView(selection: $tab) {
-            HomeView(selectTab: { tab = $0 })
+            HomeView(selectTab: { t in
+                if t == .plan { planPage = .forecast }
+                tab = t
+            })
                 .tabItem { Label("Home", systemImage: "house.fill") }
                 .tag(AppTab.home)
             RecordsView()
                 .tabItem { Label("Records", systemImage: "list.bullet.rectangle") }
                 .tag(AppTab.records)
-            InsightsView()
+            InsightsHubView()
                 .tabItem { Label("Insights", systemImage: "chart.pie.fill") }
                 .tag(AppTab.insights)
-            ForecastView()
-                .tabItem { Label("Forecast", systemImage: "chart.line.uptrend.xyaxis") }
-                .tag(AppTab.forecast)
+            PlanHubView()
+                .tabItem { Label("Plan", systemImage: "chart.line.uptrend.xyaxis") }
+                .tag(AppTab.plan)
             MoreView()
                 .tabItem { Label("More", systemImage: "ellipsis.circle.fill") }
                 .tag(AppTab.more)
+        }
+        .sheet(item: Binding(get: { license.paywall.map { PaywallItem(feature: $0) } }, set: { license.paywall = $0?.feature })) { item in
+            PaywallView(feature: item.feature)
         }
         .sheet(item: $store.pendingImport) { pending in
             ImportPreviewView(pending: pending)
@@ -97,4 +105,10 @@ struct BannerView: View {
         case .error: return Brand.expense
         }
     }
+}
+
+
+private struct PaywallItem: Identifiable {
+    let feature: ProFeature
+    var id: String { feature.rawValue }
 }

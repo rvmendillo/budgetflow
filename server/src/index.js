@@ -15,6 +15,15 @@ try {
 }
 const app = createApp(config);
 const server = createServer(app.handler);
+server.requestTimeout = 60_000;
+server.headersTimeout = 20_000;
+for (const sig of ['SIGTERM', 'SIGINT']) {
+  process.on(sig, () => {
+    console.log(`Received ${sig}; finishing in-flight requests…`);
+    server.close(() => { app.platform.db.close(); process.exit(0); });
+    setTimeout(() => process.exit(1), 15_000).unref();
+  });
+}
 server.listen(config.port, () => {
   const names = Object.keys(app.providers);
   console.log(`BudgetFlow companion server ${VERSION} on :${config.port} — providers: ${names.length ? names.join(', ') : 'none configured'}`);

@@ -5,6 +5,7 @@ import BudgetFlowCore
 struct BudgetFlowApp: App {
     @StateObject private var store: FinanceStore
     @StateObject private var lock: AppLock
+    @StateObject private var license = LicenseStore.shared
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -16,7 +17,7 @@ struct BudgetFlowApp: App {
             _store = StateObject(wrappedValue: FinanceStore(directory: dir))
         } else {
             _store = StateObject(wrappedValue: FinanceStore())
-            LocalAPIServer.shared.start()
+            if LicenseStore.allowsNow(.localAPI) { LocalAPIServer.shared.start() }
         }
     }
 
@@ -25,25 +26,27 @@ struct BudgetFlowApp: App {
             RootView()
                 .environmentObject(store)
                 .environmentObject(lock)
+                .environmentObject(license)
                 .overlay { if lock.isLocked || lock.isObscured { LockScreen(lock: lock).transition(.opacity) } }
                 .tint(Brand.teal)
-                .onOpenURL { url in store.handleOpenURL(url) }
+                .onOpenURL { url in if !license.handle(url) { store.handleOpenURL(url) } }
                 .onAppear {
                     if lock.isLocked { Task { await lock.unlock() } }
                     if ProcessInfo.processInfo.arguments.contains("-sampleData") && !store.hasData { store.loadSampleData() }
                     store.scanDropFolder()
-                    if !ProcessInfo.processInfo.arguments.contains("-uiTesting") { store.autoSyncWallet() }
+                    if !ProcessInfo.processInfo.arguments.contains("-uiTesting") && license.allows(.walletLive) { store.autoSyncWallet() }
                 }
                 .onChange(of: scenePhase) { _, phase in
                     lock.scenePhaseChanged(phase)
                     if phase == .background { LocalAPIServer.shared.enteredBackground() }
                     if phase == .active, !ProcessInfo.processInfo.arguments.contains("-uiTesting") {
                         LocalAPIServer.shared.endBackground()
-                        LocalAPIServer.shared.start()
+                        if license.allows(.localAPI) { LocalAPIServer.shared.start() }
+                        license.refreshIfNeeded()
                     }
                     if phase == .active {
                         store.scanDropFolder()
-                        if !ProcessInfo.processInfo.arguments.contains("-uiTesting") { store.autoSyncWallet() }
+                        if !ProcessInfo.processInfo.arguments.contains("-uiTesting") && license.allows(.walletLive) { store.autoSyncWallet() }
                     }
                 }
         }

@@ -348,4 +348,6 @@ public enum ModelCatalog {
         RidgeModel(), GradientBoostingModel(), RandomForestModel(), KNNAnalogModel(), MLPModel()
     ]
     public static let benchmarkID = "recent"
+    /// Statistical models only (the free tier); the ML learners need Pro.
+    public static var statistical: [ForecastModel] { all.filter { $0.family != Families.ml } }
 }

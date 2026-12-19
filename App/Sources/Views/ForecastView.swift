@@ -4,61 +4,122 @@ import BudgetFlowCore
 
 struct ForecastView: View {
     @EnvironmentObject private var store: FinanceStore
+    @EnvironmentObject private var license: LicenseStore
+    enum Kind: String, CaseIterable { case cash = "Cash", crypto = "Crypto" }
+    @AppStorage("forecastKind") private var kind: Kind = .cash
+    @State private var showDetails = false
+    @State private var showNotes = false
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    ForecastControls()
-                    if store.cryptoAccountID != nil {
-                        NavigationLink { CryptoForecastView() } label: {
-                            BFCard {
-                                HStack {
-                                    SectionTitle(title: "Crypto forecast", systemImage: "bitcoinsign.circle")
-                                    Spacer()
-                                    Image(systemName: "chevron.right").foregroundStyle(.tertiary)
-                                }
-                                Text("Binance price movement, and net worth with crypto.").font(.footnote).foregroundStyle(.secondary)
-                            }
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    if let f = store.forecast {
-                        ForecastSummary(forecast: f)
-                        ForecastChartCard(forecast: f)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                if store.cryptoAccountID != nil {
+                    Picker("Forecast", selection: $kind) { ForEach(Kind.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
+                        .pickerStyle(.segmented)
+                }
+                if kind == .crypto && store.cryptoAccountID != nil {
+                    ProGate(feature: .cryptoForecast) { CryptoForecastContent() }
+                } else {
+                    cash
+                }
+            }
+            .padding()
+        }
+        .background(Color(.systemGroupedBackground))
+    }
+
+    @ViewBuilder private var cash: some View {
+        ForecastControls()
+        if let f = store.forecast {
+            ForecastSummary(forecast: f)
+            if let end = f.end {
+                Text(sentence(f, end))
+                    .font(.callout)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            ForecastChartCard(forecast: f)
+            if !license.allows(.mlForecast) {
+                Button { license.paywall = .mlForecast } label: {
+                    Label("Add 5 machine-learning models with Pro", systemImage: "lock.fill").font(.footnote)
+                }
+            }
+            BFCard {
+                DisclosureGroup(isExpanded: $showDetails) {
+                    VStack(alignment: .leading, spacing: 16) {
                         ScenarioCard()
                         SavingsProjectionCard(forecast: f)
                         if !f.goals.isEmpty { GoalsForecastCard(forecast: f) }
                         if !f.interest.isEmpty { InterestCard(forecast: f) }
-                        NavigationLink {
-                            CalculationView(forecast: f)
-                        } label: {
-                            BFCard {
-                                HStack {
-                                    SectionTitle(title: "How this was calculated", systemImage: "function")
-                                    Spacer()
-                                    Image(systemName: "chevron.right").foregroundStyle(.tertiary)
-                                }
-                                Text("\(f.models.count) models · \(f.calibration.folds) backtests · consensus in \(max(0, f.consensus.iterations.count - 1)) iterations · \(f.monteCarlo.paths) simulated paths")
-                                    .font(.footnote).foregroundStyle(.secondary)
-                            }
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("calculationLink")
-                        ForEach(f.warnings, id: \.self) { w in
-                            Label(w, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Brand.warning)
-                        }
-                    } else if store.hasData {
-                        BFCard { HStack { ProgressView(); Text("Running models, backtests and simulations…").font(.callout) } }
-                    } else {
-                        ContentUnavailableView("No forecast yet", systemImage: "chart.line.uptrend.xyaxis",
-                                               description: Text("Import records to project your future balance."))
                     }
+                    .padding(.top, 8)
+                } label: {
+                    SectionTitle(title: "Scenarios, savings, goals & interest", systemImage: "slider.horizontal.3")
                 }
-                .padding()
             }
-            .background(Color(.systemGroupedBackground))
-            .navigationTitle("Forecast")
+            NavigationLink {
+                CalculationView(forecast: f)
+            } label: {
+                BFCard {
+                    HStack {
+                        SectionTitle(title: "How this was calculated", systemImage: "function")
+                        Spacer()
+                        Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+                    }
+                    Text("\(f.models.count) models · \(f.calibration.folds) backtests · \(f.monteCarlo.paths) simulated paths")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("calculationLink")
+            if !f.warnings.isEmpty {
+                DisclosureGroup(isExpanded: $showNotes) {
+                    ForEach(f.warnings, id: \.self) { w in
+                        Text(w).font(.footnote).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 2)
+                    }
+                } label: {
+                    Label("\(f.warnings.count) note\(f.warnings.count == 1 ? "" : "s") about this forecast", systemImage: "exclamationmark.triangle")
+                        .font(.footnote).foregroundStyle(Brand.warning)
+                }
+            }
+        } else if store.hasData {
+            BFCard { HStack { ProgressView(); Text("Running models, backtests and simulations…").font(.callout) } }
+        } else {
+            ContentUnavailableView("No forecast yet", systemImage: "chart.line.uptrend.xyaxis",
+                                   description: Text("Import records to project your future balance."))
+        }
+    }
+
+    private func sentence(_ f: ForecastResult, _ end: ForecastPoint) -> String {
+        let change = end.center - f.startBalance
+        let dir = change >= 0 ? "grow by \(Fmt.money(change, code: store.currency))" : "shrink by \(Fmt.money(-change, code: store.currency))"
+        var s = "In \(store.horizonDays) days your money will most likely \(dir), landing between \(Fmt.money(end.lower, code: store.currency)) and \(Fmt.money(end.upper, code: store.currency))."
+        if f.monteCarlo.probabilityBelowZero >= 0.05 { s += " There's a \(Fmt.percent(f.monteCarlo.probabilityBelowZero)) chance of going below zero." }
+        return s
+    }
+}
+
+/// Plan tab: budgets/goals/bills and the forecast, side by side.
+struct PlanHubView: View {
+    enum Page: String, CaseIterable { case plan = "Budgets & goals", forecast = "Forecast" }
+    @AppStorage("planPage") private var page: Page = .plan
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                switch page {
+                case .plan: PlanView()
+                case .forecast: ForecastView()
+                }
+            }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                Picker("Section", selection: $page) { ForEach(Page.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
+                    .pickerStyle(.segmented)
+                    .padding(.horizontal).padding(.vertical, 8)
+                    .background(.bar)
+                    .accessibilityIdentifier("planPicker")
+            }
+            .navigationTitle(page == .plan ? "Plan" : "Forecast")
+            .navigationBarTitleDisplayMode(.inline)
         }
     }
 }
@@ -67,7 +128,7 @@ struct ForecastControls: View {
     @EnvironmentObject private var store: FinanceStore
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             Picker("Horizon", selection: $store.horizonDays) {
                 Text("30 d").tag(30)
                 Text("90 d").tag(90)
@@ -75,17 +136,28 @@ struct ForecastControls: View {
                 Text("1 yr").tag(365)
             }
             .pickerStyle(.segmented)
-            Picker("Accounts", selection: Binding(get: { scopeTag(store.snapshot.settings.forecastScope) }, set: { store.setScope(scope($0)) })) {
-                Text("Net worth").tag(0)
-                Text("Everyday").tag(1)
-                Text("Liquid cash").tag(2)
-            }
-            .pickerStyle(.segmented)
             HStack {
-                Text(scopeHelp).font(.caption).foregroundStyle(.secondary)
+                Menu {
+                    Picker("Accounts", selection: Binding(get: { scopeTag(store.snapshot.settings.forecastScope) }, set: { store.setScope(scope($0)) })) {
+                        Text("Net worth").tag(0)
+                        Text("Everyday").tag(1)
+                        Text("Liquid cash").tag(2)
+                    }
+                } label: {
+                    Label(scopeName, systemImage: "building.columns").font(.subheadline)
+                }
+                Text(scopeHelp).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 Spacer()
                 if store.forecastRunning { ProgressView().controlSize(.small) }
             }
+        }
+    }
+
+    private var scopeName: String {
+        switch store.snapshot.settings.forecastScope {
+        case .netWorth, .custom: return "Net worth"
+        case .everyday: return "Everyday"
+        case .liquid: return "Liquid cash"
         }
     }
 

@@ -4,35 +4,45 @@ import BudgetFlowCore
 
 struct MoreView: View {
     @EnvironmentObject private var store: FinanceStore
+    @State private var query = ""
 
     var body: some View {
         NavigationStack {
             List {
-                Section {
-                    BrandHeader(subtitle: Brand.subtitle).listRowBackground(Color.clear)
-                }
-                Section {
-                    NavigationLink { WalletLiveView() } label: { Label("Wallet live sync", systemImage: "arrow.triangle.2.circlepath") }
-                    NavigationLink { CryptoView() } label: { Label("Crypto (Binance)", systemImage: "bitcoinsign.circle") }
-                    NavigationLink { ReviewView() } label: { Label("Financial review", systemImage: "heart.text.square") }
-                    NavigationLink { BreakdownView() } label: { Label("Needs, wants, payees & labels", systemImage: "chart.pie") }
-                    NavigationLink { DebtsView() } label: { Label("Debts", systemImage: "person.2") }
-                    NavigationLink { ShoppingListsView() } label: { Label("Shopping lists", systemImage: "cart") }
-                    NavigationLink { LabelsView() } label: { Label("Labels", systemImage: "tag") }
-                    NavigationLink { RulesView() } label: { Label("Automatic rules", systemImage: "wand.and.stars") }
-                    NavigationLink { ImportCenterView() } label: { Label("Import & local copies", systemImage: "square.and.arrow.down.on.square") }
-                        .accessibilityIdentifier("moreImport")
-                    NavigationLink { AccountsView() } label: { Label("Accounts & balances", systemImage: "building.columns") }
-                    NavigationLink { PlanView() } label: { Label("Budgets, goals & planned payments", systemImage: "target") }
-                    NavigationLink { ConnectionsView() } label: { Label("Bank & card connections", systemImage: "link") }
-                }
-                Section {
-                    NavigationLink { SettingsView() } label: { Label("Settings & backup", systemImage: "gearshape") }
-                    NavigationLink { AboutView() } label: { Label("About BudgetFlow", systemImage: "info.circle") }
+                if query.isEmpty {
+                    ForEach(Feature.Section.allCases, id: \.self) { section in
+                        let items = FeatureCatalog.all.filter { $0.section == section && !$0.inTab }
+                        if !items.isEmpty {
+                            Section(section.rawValue) { ForEach(items) { row($0) } }
+                        }
+                    }
+                } else {
+                    let hits = FeatureCatalog.all.filter { $0.matches(query) }
+                    if hits.isEmpty {
+                        ContentUnavailableView.search(text: query)
+                    } else {
+                        Section("Results") { ForEach(hits) { row($0) } }
+                    }
                 }
             }
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search settings and features")
             .navigationTitle("More")
         }
+    }
+
+    private func row(_ f: Feature) -> some View {
+        NavigationLink { f.destination() } label: {
+            HStack(spacing: 12) {
+                Image(systemName: f.icon).foregroundStyle(Brand.teal).frame(width: 28)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(f.title)
+                    Text(f.subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer(minLength: 4)
+                LockBadge(feature: f.lock)
+            }
+        }
+        .accessibilityIdentifier(f.id == "import" ? "moreImport" : "more-\(f.id)")
     }
 }
 
@@ -108,7 +118,7 @@ struct AboutView: View {
                     .font(.footnote).foregroundStyle(.secondary)
                 BFCard {
                     Text("What's inside").font(.headline)
-                    Text("• Wallet by BudgetBakers CSV import with a private local copy of every file\n• Daily savings rate, recurring income & bills, unusual spending\n• Eight forecasting models scored on your own history, combined by an iterated robust consensus\n• Monte Carlo simulation run until it converges, with calibrated ranges\n• Interest with rates that change by day, caps and withholding tax\n• Wallet live sync: accounts, records, budgets, goals, planned payments, labels and category natures\n• Needs / wants, payee and label breakdowns; add records straight into Wallet\n• Debts, shopping lists, automatic rules and label filters\n• Financial review: health score with its formulas, 50/30/20 split, next 30 days and recurring bills\n• Optional bank, card and e-wallet sync through your own companion server")
+                    Text("• Wallet by BudgetBakers CSV import with a private local copy of every file\n• Daily savings rate, recurring income & bills, unusual spending\n• Thirteen forecasting models (statistical and machine learning) scored on your own history, combined by an iterated robust consensus\n• Monte Carlo simulation run until it converges, with calibrated ranges\n• Interest with rates that change by day, caps and withholding tax\n• Wallet live sync: accounts, records, budgets, goals, planned payments, labels and category natures\n• Needs / wants, payee and label breakdowns; add records straight into Wallet\n• Debts, shopping lists, automatic rules and label filters\n• Financial review: health score with its formulas, 50/30/20 split, next 30 days and recurring bills\n• Optional bank, card and e-wallet sync through your own companion server")
                         .font(.callout)
                 }
                 Text("BudgetFlow is an independent app and is not affiliated with BudgetBakers or any bank. Forecasts are estimates, not financial advice.")

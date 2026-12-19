@@ -24,6 +24,12 @@
 	<true/>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.finance</string>
+	<key>BFLicensePublicKey</key>
+	<string>$(BF_LICENSE_PUBLIC_KEY)</string>
+	<key>BFLicenseKeyID</key>
+	<string>$(BF_LICENSE_KEY_ID)</string>
+	<key>BFStoreURL</key>
+	<string>$(BF_STORE_URL)</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

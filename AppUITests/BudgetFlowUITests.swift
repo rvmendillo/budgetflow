@@ -36,7 +36,14 @@ final class BudgetFlowUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Where your money flows"].waitForExistence(timeout: 20))
         snap(app, "04-insights")
 
-        app.tabBars.buttons["Forecast"].tap()
+        app.segmentedControls["insightsPicker"].buttons["Review"].tap()
+        snap(app, "04b-review")
+        app.segmentedControls["insightsPicker"].buttons["Overview"].tap()
+
+        app.tabBars.buttons["Plan"].tap()
+        let planPicker = app.segmentedControls["planPicker"]
+        XCTAssertTrue(planPicker.waitForExistence(timeout: 10))
+        planPicker.buttons["Forecast"].tap()
         XCTAssertTrue(app.staticTexts["forecastCenter"].waitForExistence(timeout: 120), "forecast should finish")
         snap(app, "05-forecast")
 
@@ -50,9 +57,16 @@ final class BudgetFlowUITests: XCTestCase {
         app.navigationBars.buttons.element(boundBy: 0).tap()
 
         app.tabBars.buttons["More"].tap()
-        app.buttons["moreImport"].tap()
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 10))
+        search.tap()
+        search.typeText("import")
+        snap(app, "07a-more-search")
+        let importRow = app.buttons["moreImport"]
+        XCTAssertTrue(importRow.waitForExistence(timeout: 10))
+        importRow.tap()
         XCTAssertTrue(app.staticTexts["BudgetFlow-sample-wallet-export.csv"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Share local copy"].exists)
-        snap(app, "07-import-history")
+        snap(app, "08-import-history")
     }
 }

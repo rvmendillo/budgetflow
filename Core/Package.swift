@@ -12,12 +12,18 @@ let package = Package(
         .macOS(.v13)
     ],
     products: [
-        .library(name: "BudgetFlowCore", targets: ["BudgetFlowCore"])
+        .library(name: "BudgetFlowCore", targets: ["BudgetFlowCore"]),
+        .executable(name: "bfengine", targets: ["bfengine"])
     ],
     targets: [
         .target(
             name: "BudgetFlowCore",
             path: "Sources/BudgetFlowCore"
+        ),
+        .executableTarget(
+            name: "bfengine",
+            dependencies: ["BudgetFlowCore"],
+            path: "Sources/bfengine"
         ),
         .testTarget(
             name: "BudgetFlowCoreTests",

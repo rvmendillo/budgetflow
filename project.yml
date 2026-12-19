@@ -12,9 +12,13 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.29.0"
-    CURRENT_PROJECT_VERSION: "38"
+    MARKETING_VERSION: "0.30.0"
+    CURRENT_PROJECT_VERSION: "39"
     WALLET_MCP_TOKEN: ""
+    # Selling: set these in the seller's build (CI secrets/xcodebuild args). Empty = personal build, all features unlocked.
+    BF_LICENSE_PUBLIC_KEY: ""
+    BF_LICENSE_KEY_ID: "k1"
+    BF_STORE_URL: ""
 targets:
   BudgetFlow:
     type: application

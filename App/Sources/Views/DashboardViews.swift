@@ -75,6 +75,37 @@ struct HomeDashboard: View {
     }
 }
 
+
+/// Everything that sends dashboard data outside the app: widget, Wi-Fi API, server feed, SuperWidget, Pyto, Pythonista.
+struct WidgetsAutomationView: View {
+    @EnvironmentObject private var store: FinanceStore
+
+    var body: some View {
+        List {
+            Section {
+                LabeledContent("Data link", value: WidgetStore.route)
+                LabeledContent("Widget last ran", value: WidgetStore.lastWidgetRun.map { $0.formatted(.relative(presentation: .named)) } ?? "Never")
+                Button("Send data to widgets now") { store.publishWidgets() }
+            } header: {
+                Text("Home-screen widget")
+            } footer: {
+                Text(WidgetStore.lastWidgetRun == nil ? "Add a widget: long-press the Home Screen › + › BudgetFlow. If BudgetFlow isn't in the list, iOS rejected the widget for this signing profile." : "The widget is running and reads your dashboard.")
+            }
+            WiFiAPISection()
+            RemoteWidgetSection()
+            SuperWidgetSection()
+            OtherWidgetAppsSection()
+            if !WidgetStore.isAvailable {
+                Section {
+                    Text("Home-screen widgets need an App Group. Sign with a profile that includes one (Feather keeps the profile's groups) so the widget can read your dashboard.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .navigationTitle("Widgets & automations")
+    }
+}
+
 // MARK: - Customize
 
 struct CustomizeDashboardView: View {
@@ -122,23 +153,11 @@ struct CustomizeDashboardView: View {
                 }
 
                 Section {
-                    LabeledContent("Data link", value: WidgetStore.route)
-                    LabeledContent("Widget last ran", value: WidgetStore.lastWidgetRun.map { $0.formatted(.relative(presentation: .named)) } ?? "Never")
-                    Button("Send data to widgets now") { store.publishWidgets() }
-                } header: {
-                    Text("Home-screen widget")
-                } footer: {
-                    Text(WidgetStore.lastWidgetRun == nil ? "Add a widget: long-press the Home Screen › + › BudgetFlow. If BudgetFlow isn't in the list, iOS rejected the widget for this signing profile." : "The widget is running and reads your dashboard.")
-                }
-                WiFiAPISection()
-                RemoteWidgetSection()
-                SuperWidgetSection()
-                OtherWidgetAppsSection()
-                if !WidgetStore.isAvailable {
-                    Section {
-                        Text("Home-screen widgets need an App Group. Sign with a profile that includes one (Feather keeps the profile's groups) so the widget can read your dashboard.")
-                            .font(.footnote).foregroundStyle(.secondary)
+                    NavigationLink { ProGate(feature: .widgets) { WidgetsAutomationView() } } label: {
+                        Label("Widgets & automations", systemImage: "square.grid.2x2")
                     }
+                } footer: {
+                    Text("Home-screen widget, Shortcuts, Pyto, Pythonista, SuperWidget and the local API.")
                 }
             }
             .environment(\.editMode, .constant(.active))

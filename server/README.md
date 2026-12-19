@@ -22,7 +22,7 @@ never in BudgetFlow or on this server.
 
 ```sh
 cp .env.example .env          # fill in BUDGETFLOW_TOKEN, BUDGETFLOW_ENCRYPTION_KEY, PUBLIC_BASE_URL, provider keys
-npm start                     # or: docker build -t budgetflow-server . && docker run -p 8787:8787 -v bf-data:/data --env-file .env budgetflow-server
+npm start                     # or, from the repo root: docker build -f server/Dockerfile -t budgetflow-server . && docker run -p 8787:8787 -v bf-data:/data --env-file server/.env budgetflow-server
 npm test
 ```
 
@@ -63,3 +63,14 @@ Reading uses a random read-only key in the URL, no token:
 
 `POST /v1/widget/rotate` issues a new key (the old URL stops working); `DELETE /v1/widget` removes the feed.
 Anyone with the URL can read those numbers, so serve the server over HTTPS and share the URL only with your widget apps.
+
+## Platform: public API and selling
+
+The same server hosts the commercial platform. See [docs/api.md](../docs/api.md) for the REST API and
+[docs/selling.md](../docs/selling.md) for Stripe, licenses and distribution. Highlights:
+
+- `POST /v1/forecast`, `/v1/analytics` and `/v1/crypto/forecast` run the Swift engine (`bfengine`).
+- API keys (`bf_live_…`, stored hashed) with scopes, per-plan rate limits and monthly quotas.
+- Stripe Checkout and webhooks issue Ed25519-signed licenses that the app verifies offline.
+- `/healthz`, `/readyz`, `/docs` and `/v1/openapi.json`.
+- SQLite in `DATA_DIR/platform.sqlite` (built into Node ≥ 22.5). Back up `DATA_DIR`.

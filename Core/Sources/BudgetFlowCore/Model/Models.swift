@@ -404,6 +404,8 @@ public struct LedgerSettings: Codable, Hashable, Sendable {
     public var dashboardElements: [DashboardElement]?
     /// Order of elements shown on Home (built-in and custom ids). nil = default layout.
     public var dashboardLayout: [String]?
+    /// Optional Home sections the user turned on ("accounts", "review", "month", "forecast", "budgets"). nil = default (minimal).
+    public var homeSections: [String]?
 
     public init(referenceCurrency: String = "PHP", timeZoneID: String? = nil, forecastScope: ForecastScope = .netWorth,
                 forecastHorizonDays: Int = 90, lookbackDays: Int = 365, serverURL: String? = nil) {

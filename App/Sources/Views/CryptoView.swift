@@ -25,7 +25,7 @@ struct CryptoView: View {
                 Text("Use a key with only “Enable Reading”. Stored in this iPhone's Keychain and sent only to api.binance.com. Spot and Simple Earn flexible balances are read.")
             }
             Section {
-                NavigationLink { CryptoForecastView() } label: { Label("Crypto forecast", systemImage: "chart.line.uptrend.xyaxis") }
+                NavigationLink { ProGate(feature: .cryptoForecast) { CryptoForecastView() } } label: { Label("Crypto forecast", systemImage: "chart.line.uptrend.xyaxis") }
             }
             Section("Valued into") {
                 Picker("Account", selection: Binding(get: { store.cryptoAccountID ?? "" }, set: { id in store.updateSettings { $0.cryptoAccountID = id } })) {

@@ -65,6 +65,9 @@ final class FinanceStore: ObservableObject {
         self.horizonDays = loaded.settings.forecastHorizonDays
         self.loadError = failure
         recompute()
+        NotificationCenter.default.addObserver(forName: LicenseStore.changed, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.scheduleForecast() }
+        }
     }
 
     // MARK: - Persistence & recomputation
@@ -103,7 +106,8 @@ final class FinanceStore: ObservableObject {
         forecastTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 250_000_000) // debounce slider drags
             guard !Task.isCancelled else { return }
-            let result = await Task.detached(priority: .userInitiated) { ForecastEngine.run(snapshot: snap, request: request) }.value
+            let models = LicenseStore.allowsNow(.mlForecast) ? ModelCatalog.all : ModelCatalog.statistical
+            let result = await Task.detached(priority: .userInitiated) { ForecastEngine.run(snapshot: snap, request: request, models: models) }.value
             guard !Task.isCancelled else { return }
             self?.forecast = result
             self?.forecastRunning = false

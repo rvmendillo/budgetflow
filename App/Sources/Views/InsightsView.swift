@@ -7,26 +7,50 @@ struct InsightsView: View {
     @State private var categoryWindow = 0
 
     var body: some View {
+        ScrollView {
+            if let r = store.report, store.hasData {
+                VStack(alignment: .leading, spacing: 16) {
+                    CashFlowCard(report: r)
+                    SavingsRateCard(report: r)
+                    CategoryCard(slices: categoryWindow == 0 ? r.categoriesLast30 : r.categoriesThisMonth, window: $categoryWindow)
+                    RecurringCard(streams: r.recurring)
+                    UnusualCard(items: r.largeExpenses)
+                    WeekdayCard(values: r.weekdayExpense)
+                    HealthCard(report: r)
+                }
+                .padding()
+            } else {
+                ContentUnavailableView("No insights yet", systemImage: "chart.pie", description: Text("Import records to see where your money flows."))
+                    .padding(.top, 80)
+            }
+        }
+        .background(Color(.systemGroupedBackground))
+    }
+}
+
+/// Insights tab: one place for every analysis screen.
+struct InsightsHubView: View {
+    enum Page: String, CaseIterable { case overview = "Overview", review = "Review", breakdown = "Breakdown" }
+    @AppStorage("insightsPage") private var page: Page = .overview
+
+    var body: some View {
         NavigationStack {
-            ScrollView {
-                if let r = store.report, store.hasData {
-                    VStack(alignment: .leading, spacing: 16) {
-                        CashFlowCard(report: r)
-                        SavingsRateCard(report: r)
-                        CategoryCard(slices: categoryWindow == 0 ? r.categoriesLast30 : r.categoriesThisMonth, window: $categoryWindow)
-                        RecurringCard(streams: r.recurring)
-                        UnusualCard(items: r.largeExpenses)
-                        WeekdayCard(values: r.weekdayExpense)
-                        HealthCard(report: r)
-                    }
-                    .padding()
-                } else {
-                    ContentUnavailableView("No insights yet", systemImage: "chart.pie", description: Text("Import records to see where your money flows."))
-                        .padding(.top, 80)
+            Group {
+                switch page {
+                case .overview: InsightsView()
+                case .review: ReviewView()
+                case .breakdown: BreakdownView()
                 }
             }
-            .background(Color(.systemGroupedBackground))
+            .safeAreaInset(edge: .top, spacing: 0) {
+                Picker("Section", selection: $page) { ForEach(Page.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
+                    .pickerStyle(.segmented)
+                    .padding(.horizontal).padding(.vertical, 8)
+                    .background(.bar)
+                    .accessibilityIdentifier("insightsPicker")
+            }
             .navigationTitle("Insights")
+            .navigationBarTitleDisplayMode(.inline)
         }
     }
 }

@@ -8,10 +8,23 @@ struct CryptoForecastView: View {
 
     var body: some View {
         ScrollView {
+            CryptoForecastContent().padding()
+        }
+        .background(Color(.systemGroupedBackground))
+        .navigationTitle("Crypto forecast")
+        .refreshable { store.runCryptoForecast(refresh: true) }
+    }
+}
+
+/// The crypto forecast cards, usable inside another scroll view (Plan › Forecast › Crypto).
+struct CryptoForecastContent: View {
+    @EnvironmentObject private var store: FinanceStore
+
+    var body: some View {
             VStack(alignment: .leading, spacing: 16) {
                 BFCard {
                     Picker("Horizon", selection: $store.horizonDays) {
-                        Text("30 d").tag(30); Text("90 d").tag(90); Text("180 d").tag(180); Text("365 d").tag(365)
+                        Text("30 d").tag(30); Text("90 d").tag(90); Text("6 mo").tag(182); Text("1 yr").tag(365)
                     }
                     .pickerStyle(.segmented)
                     Picker("Trend", selection: $store.cryptoTrend) {
@@ -43,11 +56,6 @@ struct CryptoForecastView: View {
                                            description: Text("Sync Binance or add coins in Crypto first."))
                 }
             }
-            .padding()
-        }
-        .background(Color(.systemGroupedBackground))
-        .navigationTitle("Crypto forecast")
-        .refreshable { store.runCryptoForecast(refresh: true) }
         .onAppear { store.runCryptoForecast() }
         .onChange(of: store.horizonDays) { _, _ in store.runCryptoForecast() }
     }

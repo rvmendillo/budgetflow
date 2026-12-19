@@ -1,0 +1,1537 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "BudgetFlow API",
+  "version": "1.0.0",
+  "description": "Forecasting and analytics for personal-finance ledgers. 13-model ensemble (statistical + machine learning) converged by a robust consensus, with Monte Carlo ranges.\n\nAuthenticate with `Authorization: Bearer bf_live_\u2026` (API keys) or a license token for account endpoints. Errors: `{error:{code,message,request_id}}`. POST endpoints accept `Idempotency-Key`."
+ },
+ "components": {
+  "securitySchemes": {
+   "apiKey": {
+    "type": "http",
+    "scheme": "bearer",
+    "description": "bf_live_\u2026 API key"
+   },
+   "license": {
+    "type": "http",
+    "scheme": "bearer",
+    "description": "License token from checkout (or the server admin token)"
+   }
+  },
+  "schemas": {
+   "Error": {
+    "type": "object",
+    "properties": {
+     "error": {
+      "type": "object",
+      "properties": {
+       "code": {
+        "type": "string"
+       },
+       "message": {
+        "type": "string"
+       },
+       "request_id": {
+        "type": "string"
+       }
+      }
+     }
+    }
+   },
+   "Ledger": {
+    "type": "object",
+    "required": [
+     "transactions"
+    ],
+    "properties": {
+     "currency": {
+      "type": "string",
+      "example": "PHP",
+      "default": "PHP"
+     },
+     "time_zone": {
+      "type": "string",
+      "example": "Asia/Manila",
+      "default": "UTC"
+     },
+     "accounts": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "id"
+       ],
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "name": {
+         "type": "string"
+        },
+        "kind": {
+         "type": "string",
+         "enum": [
+          "cash",
+          "bank",
+          "e_wallet",
+          "savings",
+          "credit_card",
+          "loan",
+          "investment",
+          "crypto",
+          "other"
+         ]
+        },
+        "balance": {
+         "type": "number",
+         "description": "Current balance; sets the opening balance so the records end at it."
+        }
+       }
+      }
+     },
+     "transactions": {
+      "type": "array",
+      "maxItems": 100000,
+      "items": {
+       "type": "object",
+       "required": [
+        "date",
+        "amount"
+       ],
+       "properties": {
+        "date": {
+         "type": "string",
+         "format": "date",
+         "example": "2025-03-15"
+        },
+        "amount": {
+         "type": "number",
+         "description": "Signed: + inflow, \u2212 outflow, in `currency`.",
+         "example": -450.5
+        },
+        "account": {
+         "type": "string",
+         "default": "main"
+        },
+        "category": {
+         "type": "string"
+        },
+        "payee": {
+         "type": "string"
+        },
+        "note": {
+         "type": "string"
+        },
+        "transfer": {
+         "type": "boolean",
+         "default": false
+        },
+        "id": {
+         "type": "string"
+        }
+       }
+      }
+     }
+    }
+   },
+   "ForecastRequest": {
+    "type": "object",
+    "required": [
+     "transactions"
+    ],
+    "properties": {
+     "currency": {
+      "type": "string",
+      "example": "PHP",
+      "default": "PHP"
+     },
+     "time_zone": {
+      "type": "string",
+      "example": "Asia/Manila",
+      "default": "UTC"
+     },
+     "accounts": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "id"
+       ],
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "name": {
+         "type": "string"
+        },
+        "kind": {
+         "type": "string",
+         "enum": [
+          "cash",
+          "bank",
+          "e_wallet",
+          "savings",
+          "credit_card",
+          "loan",
+          "investment",
+          "crypto",
+          "other"
+         ]
+        },
+        "balance": {
+         "type": "number",
+         "description": "Current balance; sets the opening balance so the records end at it."
+        }
+       }
+      }
+     },
+     "transactions": {
+      "type": "array",
+      "maxItems": 100000,
+      "items": {
+       "type": "object",
+       "required": [
+        "date",
+        "amount"
+       ],
+       "properties": {
+        "date": {
+         "type": "string",
+         "format": "date",
+         "example": "2025-03-15"
+        },
+        "amount": {
+         "type": "number",
+         "description": "Signed: + inflow, \u2212 outflow, in `currency`.",
+         "example": -450.5
+        },
+        "account": {
+         "type": "string",
+         "default": "main"
+        },
+        "category": {
+         "type": "string"
+        },
+        "payee": {
+         "type": "string"
+        },
+        "note": {
+         "type": "string"
+        },
+        "transfer": {
+         "type": "boolean",
+         "default": false
+        },
+        "id": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "horizon_days": {
+      "type": "integer",
+      "minimum": 7,
+      "maximum": 730,
+      "default": 90
+     },
+     "lookback_days": {
+      "type": "integer",
+      "minimum": 60,
+      "maximum": 1460,
+      "default": 365
+     },
+     "scope": {
+      "type": "string",
+      "enum": [
+       "net_worth",
+       "everyday",
+       "liquid"
+      ],
+      "default": "net_worth"
+     }
+    }
+   },
+   "ForecastResponse": {
+    "type": "object",
+    "properties": {
+     "origin": {
+      "type": "string",
+      "format": "date"
+     },
+     "start_balance": {
+      "type": "number"
+     },
+     "end": {
+      "allOf": [
+       {
+        "type": "object",
+        "properties": {
+         "date": {
+          "type": "string",
+          "format": "date"
+         },
+         "expected": {
+          "type": "number"
+         },
+         "low": {
+          "type": "number"
+         },
+         "high": {
+          "type": "number"
+         }
+        }
+       }
+      ],
+      "properties": {
+       "probability_below_zero": {
+        "type": "number"
+       }
+      }
+     },
+     "points": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "date": {
+         "type": "string",
+         "format": "date"
+        },
+        "expected": {
+         "type": "number"
+        },
+        "low": {
+         "type": "number"
+        },
+        "high": {
+         "type": "number"
+        }
+       }
+      }
+     },
+     "models": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "name": {
+         "type": "string"
+        },
+        "family": {
+         "type": "string"
+        },
+        "weight": {
+         "type": "number"
+        },
+        "backtest_mae": {
+         "type": [
+          "number",
+          "null"
+         ]
+        },
+        "horizon_total": {
+         "type": "number"
+        }
+       }
+      }
+     },
+     "consensus": {
+      "type": "object",
+      "properties": {
+       "converged": {
+        "type": "boolean"
+       },
+       "iterations": {
+        "type": "integer"
+       },
+       "agreement": {
+        "type": "number"
+       },
+       "total": {
+        "type": "number"
+       }
+      }
+     },
+     "warnings": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    }
+   },
+   "CryptoRequest": {
+    "type": "object",
+    "required": [
+     "holdings"
+    ],
+    "properties": {
+     "holdings": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "asset",
+        "quantity"
+       ],
+       "properties": {
+        "asset": {
+         "type": "string",
+         "example": "BTC"
+        },
+        "quantity": {
+         "type": "number"
+        }
+       }
+      }
+     },
+     "closes": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "array",
+       "items": {
+        "type": "number"
+       }
+      },
+      "description": "Daily USDT closes per asset, oldest first."
+     },
+     "usdt_rate": {
+      "type": "number",
+      "default": 1
+     },
+     "horizon_days": {
+      "type": "integer",
+      "default": 90
+     },
+     "trend": {
+      "type": "string",
+      "enum": [
+       "none",
+       "historical"
+      ],
+      "default": "none"
+     }
+    }
+   },
+   "Key": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "scopes": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "enum": [
+        "forecast",
+        "analytics",
+        "crypto"
+       ]
+      }
+     },
+     "prefix": {
+      "type": "string"
+     },
+     "created_at": {
+      "type": "integer"
+     },
+     "last_used": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "revoked": {
+      "type": "boolean"
+     }
+    }
+   }
+  }
+ },
+ "paths": {
+  "/v1/forecast": {
+   "post": {
+    "summary": "Forecast balances",
+    "security": [
+     {
+      "apiKey": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "Idempotency-Key",
+      "in": "header",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ForecastRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Forecast",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ForecastResponse"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Not enough data",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Invalid input",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or invalid credentials",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "402": {
+      "description": "Subscription inactive",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Missing scope or plan",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Rate limited or monthly quota used; see Retry-After",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Engine/billing not configured",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/analytics": {
+   "post": {
+    "summary": "Cash-flow analytics",
+    "security": [
+     {
+      "apiKey": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Ledger"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Analytics",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Invalid ledger",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Invalid input",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or invalid credentials",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "402": {
+      "description": "Subscription inactive",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Missing scope or plan",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Rate limited or monthly quota used; see Retry-After",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Engine/billing not configured",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/crypto/forecast": {
+   "post": {
+    "summary": "Crypto portfolio forecast (joint block bootstrap)",
+    "security": [
+     {
+      "apiKey": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CryptoRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Crypto forecast",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Invalid input",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or invalid credentials",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "402": {
+      "description": "Subscription inactive",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Missing scope or plan",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Rate limited or monthly quota used; see Retry-After",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Engine/billing not configured",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/me": {
+   "get": {
+    "summary": "Account, plan and usage",
+    "security": [
+     {
+      "license": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Account",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Invalid input",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or invalid credentials",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "402": {
+      "description": "Subscription inactive",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Missing scope or plan",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Rate limited or monthly quota used; see Retry-After",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Engine/billing not configured",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/keys": {
+   "get": {
+    "summary": "List API keys",
+    "security": [
+     {
+      "license": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Keys",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "keys": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Key"
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Invalid input",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or invalid credentials",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "402": {
+      "description": "Subscription inactive",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Missing scope or plan",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Rate limited or monthly quota used; see Retry-After",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Engine/billing not configured",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "summary": "Create an API key (secret shown once)",
+    "security": [
+     {
+      "license": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "scopes": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Created",
+      "content": {
+       "application/json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Key"
+          }
+         ],
+         "properties": {
+          "key": {
+           "type": "string"
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Invalid input",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or invalid credentials",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "402": {
+      "description": "Subscription inactive",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Missing scope or plan",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Rate limited or monthly quota used; see Retry-After",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Engine/billing not configured",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/keys/{id}": {
+   "delete": {
+    "summary": "Revoke an API key",
+    "security": [
+     {
+      "license": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Revoked"
+     },
+     "404": {
+      "description": "Unknown key",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Invalid input",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or invalid credentials",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "402": {
+      "description": "Subscription inactive",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Missing scope or plan",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Rate limited or monthly quota used; see Retry-After",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Engine/billing not configured",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/billing/plans": {
+   "get": {
+    "summary": "Plans for sale",
+    "responses": {
+     "200": {
+      "description": "Plans",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/billing/checkout": {
+   "post": {
+    "summary": "Start Stripe Checkout",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "plan"
+        ],
+        "properties": {
+         "plan": {
+          "type": "string"
+         },
+         "email": {
+          "type": "string"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Checkout URL",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "url": {
+           "type": "string"
+          },
+          "id": {
+           "type": "string"
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Invalid input",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or invalid credentials",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "402": {
+      "description": "Subscription inactive",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Missing scope or plan",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Rate limited or monthly quota used; see Retry-After",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Engine/billing not configured",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/billing/license": {
+   "get": {
+    "summary": "Collect the license after checkout (24 h)",
+    "parameters": [
+     {
+      "name": "session_id",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "License",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "license": {
+           "type": "string"
+          }
+         }
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not ready",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/billing/portal": {
+   "post": {
+    "summary": "Stripe customer portal link",
+    "security": [
+     {
+      "license": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Portal URL",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Invalid input",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or invalid credentials",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "402": {
+      "description": "Subscription inactive",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Missing scope or plan",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Rate limited or monthly quota used; see Retry-After",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Engine/billing not configured",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/billing/webhook": {
+   "post": {
+    "summary": "Stripe webhook (signature verified)",
+    "responses": {
+     "200": {
+      "description": "Received"
+     },
+     "400": {
+      "description": "Bad signature",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/license/refresh": {
+   "post": {
+    "summary": "Re-issue a license with a new expiry",
+    "security": [
+     {
+      "license": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "License",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Invalid input",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or invalid credentials",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "402": {
+      "description": "Subscription inactive",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Missing scope or plan",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Rate limited or monthly quota used; see Retry-After",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Engine/billing not configured",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/license/public-key": {
+   "get": {
+    "summary": "Ed25519 public key for offline license verification",
+    "responses": {
+     "200": {
+      "description": "Key",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/openapi.json": {
+   "get": {
+    "summary": "This document",
+    "responses": {
+     "200": {
+      "description": "OpenAPI"
+     }
+    }
+   }
+  },
+  "/healthz": {
+   "get": {
+    "summary": "Liveness",
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   }
+  },
+  "/readyz": {
+   "get": {
+    "summary": "Readiness",
+    "responses": {
+     "200": {
+      "description": "Ready"
+     }
+    }
+   }
+  }
+ }
+}

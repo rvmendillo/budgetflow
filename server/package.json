@@ -5,10 +5,11 @@
   "type": "module",
   "private": true,
   "engines": {
-    "node": ">=20"
+    "node": ">=22.5"
   },
   "scripts": {
     "start": "node src/index.js",
+    "license:keygen": "node scripts/keygen.js",
     "test": "node --test test/*.test.js"
   },
   "license": "UNLICENSED"

@@ -1,0 +1,28 @@
+schema: 1
+story: platform-ux
+gate: CONCERNS
+status_reason: "Acceptance criteria met with tests. Non-code risk: distribution signing. Scale follow-ups: shared rate limits, docker build in CI, email license recovery."
+reviewer: QA
+updated: 2026-12-19
+top_issues:
+  - id: DIST-001
+    severity: high
+    finding: "Paid distribution needs the seller's own Apple Developer signing."
+    suggested_action: "Use TestFlight, ad-hoc or an EU marketplace; see docs/selling.md."
+  - id: OPS-001
+    severity: medium
+    finding: "Rate limiter is per process."
+    suggested_action: "Persist buckets before running replicas."
+  - id: OPS-002
+    severity: medium
+    finding: "Docker image not built in CI."
+    suggested_action: "Add a Linux docker build job."
+  - id: UX-001
+    severity: medium
+    finding: "No self-serve license recovery after 24 h."
+    suggested_action: "Add an email magic link."
+nfr_validation:
+  security: { status: PASS, notes: "Hashed keys, signed licenses, verified webhooks, no secrets in repo" }
+  performance: { status: PASS, notes: "Engine ~0.7 s per forecast; process pool with timeout" }
+  reliability: { status: CONCERNS, notes: "Single-instance limits; SQLite WAL" }
+  maintainability: { status: PASS, notes: "Platform isolated in server/src/platform; OpenAPI tested against routes" }

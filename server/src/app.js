@@ -5,8 +5,9 @@ import { createBrankas } from './providers/brankas.js';
 import { createFinverse } from './providers/finverse.js';
 import { createSaltEdge } from './providers/saltedge.js';
 import { createDemo } from './providers/demo.js';
+import { createPlatform } from './platform/routes.js';
 
-export const VERSION = '1.0.0';
+export const VERSION = '2.0.0';
 const MAX_BODY = 1_000_000;
 
 function sendJSON(res, status, obj) {
@@ -58,8 +59,10 @@ export function isAllowedAppRedirect(u) {
   return typeof u === 'string' && /^budgetflow:\/\/[a-z0-9/_-]*(\?.*)?$/i.test(u) && u.length < 300;
 }
 
-export function createApp(config, { providers: injected } = {}) {
+export function createApp(config, { providers: injected, platform: platformOptions = {} } = {}) {
   const store = new LinkStore(config.dataDir, config.encryptionKey);
+  const platform = createPlatform({ dataDir: config.dataDir, adminToken: config.token, publicBaseURL: config.publicBaseURL,
+    log: process.env.LOG_REQUESTS === '0' ? () => {} : undefined, ...platformOptions });
   if (!store.getMeta('install')) store.setMeta('install', { id: randomBytes(8).toString('hex') });
   const providers = injected || {};
   if (!injected) {
@@ -251,8 +254,10 @@ export function createApp(config, { providers: injected } = {}) {
   return {
     store,
     providers,
+    platform,
     async handler(req, res) {
       try {
+        if (await platform.handle(req, res)) return;
         await handle(req, res);
       } catch (e) {
         const status = e instanceof ProviderError ? e.status : 500;
