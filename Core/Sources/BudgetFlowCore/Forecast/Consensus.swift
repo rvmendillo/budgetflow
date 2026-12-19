@@ -15,6 +15,17 @@ public enum Consensus {
         return inv.map { $0 / total }
     }
 
+    /// Stacked weights: non-negative least squares of past forecasts against what happened, normalized to 1.
+    /// - Parameters:
+    ///   - predictions: one row per (fold, checkpoint), one column per model.
+    ///   - actual: the realized value for each row.
+    public static func stackedWeights(predictions: [[Double]], actual: [Double]) -> [Double] {
+        guard let m = predictions.first?.count, m > 0 else { return [] }
+        let x = LinAlg.nnls(predictions, actual)
+        let total = x.reduce(0, +)
+        return total > 0 && total.isFinite ? x.map { $0 / total } : Array(repeating: 1 / Double(m), count: m)
+    }
+
     /// - Parameters:
     ///   - values: each model's horizon total.
     ///   - prior: prior weights (sum to 1).

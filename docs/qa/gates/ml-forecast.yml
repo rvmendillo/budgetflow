@@ -1,0 +1,20 @@
+schema: 1
+story: ml-forecast
+gate: CONCERNS
+status_reason: "All acceptance criteria met and tested; the 2 high findings are fixed. One medium risk remains: NNLS stacking can overfit with few folds (mitigated by the blend)."
+reviewer: QA
+updated: 2026-12-19
+top_issues:
+  - id: STACK-001
+    severity: medium
+    finding: "NNLS stacking can overfit: 13 weights from 16–32 correlated rows."
+    suggested_action: "Shrink stacked weights toward uniform by rows/models ratio."
+  - id: PERF-001
+    severity: low
+    finding: "Debug builds are ~70x slower; the simulator UI tests compute the forecast slowly."
+    suggested_action: "Optional: flatten the MLP/tree loops with unsafe buffers."
+nfr_validation:
+  performance: { status: PASS, notes: "0.46 s release, 13 models, 8 folds" }
+  reliability: { status: PASS, notes: "Deterministic seeds; nil below 90 days" }
+  security: { status: PASS, notes: "No I/O" }
+  maintainability: { status: PASS, notes: "Models conform to ForecastModel; shared MLData and tree" }

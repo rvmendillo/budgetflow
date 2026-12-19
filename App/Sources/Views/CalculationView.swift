@@ -20,9 +20,11 @@ struct CalculationView: View {
                     StepView(step: step)
                 }
             }
-            Section("Models (\(forecast.models.count))") {
-                ForEach(forecast.models) { m in
-                    NavigationLink { ModelDetailView(model: m) } label: { ModelRowView(model: m) }
+            ForEach(Array(Dictionary(grouping: forecast.models, by: \.family).sorted { $0.key < $1.key }), id: \.key) { family, models in
+                Section("\(family) (\(models.count)) · \(Fmt.percent(models.map(\.finalWeight).reduce(0, +), decimals: 0))") {
+                    ForEach(models) { m in
+                        NavigationLink { ModelDetailView(model: m) } label: { ModelRowView(model: m) }
+                    }
                 }
             }
             Section("Consensus convergence") {

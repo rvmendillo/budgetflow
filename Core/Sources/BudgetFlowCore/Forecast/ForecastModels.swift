@@ -344,7 +344,8 @@ public struct EWMADriftModel: ForecastModel {
 public enum ModelCatalog {
     public static let all: [ForecastModel] = [
         WeekdayProfileModel(), HuberDriftModel(), DayOfMonthModel(), EWMADriftModel(), HoltDampedWeeklyModel(),
-        SeasonalNaiveModel(), RecentMeanModel(), CumulativeTrendModel()
+        SeasonalNaiveModel(), RecentMeanModel(), CumulativeTrendModel(),
+        RidgeModel(), GradientBoostingModel(), RandomForestModel(), KNNAnalogModel(), MLPModel()
     ]
     public static let benchmarkID = "recent"
 }

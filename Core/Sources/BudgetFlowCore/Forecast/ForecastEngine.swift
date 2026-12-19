@@ -204,7 +204,26 @@ public enum ForecastEngine {
                                        folds: f, mae: mae, rmse: rmse, bias: bias, skill: skill, priorWeight: 0, finalWeight: 0,
                                        horizonTotal: Stats.sum(r.daily), daily: r.daily))
         }
-        let prior = usableFolds >= 3 ? Consensus.priorWeights(mse: mse) : Array(repeating: 1 / Double(runs.count), count: runs.count)
+        let bgPrior = usableFolds >= 3 ? Consensus.priorWeights(mse: mse) : Array(repeating: 1 / Double(runs.count), count: runs.count)
+        // Stacking: NNLS weights over models that have a backtest at every fold, blended 50/50 with Bates–Granger.
+        let stackIDs = runs.map(\.0.id)
+        let completeFolds = foldOrigins.filter { o in stackIDs.allSatisfy { foldPredictions[o]?[$0] != nil } && foldActuals[o] != nil }
+        var stacked: [Double]? = nil
+        if completeFolds.count >= 4 {
+            var rows: [[Double]] = [], target: [Double] = []
+            for o in completeFolds {
+                for c in cps {
+                    rows.append(stackIDs.map { foldPredictions[o]![$0]![c - 1] })
+                    target.append(foldActuals[o]![c - 1])
+                }
+            }
+            stacked = Consensus.stackedWeights(predictions: rows, actual: target)
+        }
+        let prior: [Double] = stacked.map { st in
+            let mix = zip(bgPrior, st).map { 0.5 * $0 + 0.5 * $1 }
+            let t = mix.reduce(0, +)
+            return t > 0 ? mix.map { $0 / t } : bgPrior
+        } ?? bgPrior
         let typicalRMSE = Stats.median(reports.compactMap { $0.rmse.isFinite ? $0.rmse : nil })
         let horizonScale = typicalRMSE.isFinite ? 0.5 * typicalRMSE * (Double(horizon) / Double(hb)).squareRoot() : 0
         let consensus = Consensus.iterate(values: reports.map(\.horizonTotal), prior: prior, minimumScale: horizonScale)
@@ -221,6 +240,10 @@ public enum ForecastEngine {
         steps.append(CalcStep(title: "4 · Prior weights (Bates–Granger)",
                               formula: "wₘ = (1/MSEₘ) / Σⱼ (1/MSEⱼ), MSEₘ = Σₖ 0.5^(k/4)·scoreₘₖ² / Σₖ 0.5^(k/4) (k = 0 is the latest fold)",
                               values: reports.map { CalcValue("w₀ · \($0.name)", $0.priorWeight, .percent) }))
+        steps.append(CalcStep(title: "4b · Stacked weights (NNLS)",
+                              formula: "s = argmin ‖P·s − a‖², s ≥ 0, Σs = 1 over \(completeFolds.count) folds × \(cps.count) checkpoints; w₀ = ½·w_BG + ½·s",
+                              values: stacked.map { st in zip(reports, st).map { CalcValue("s · \($0.0.name)", $0.1, .percent) } } ?? [],
+                              note: stacked == nil ? "Needs 4 complete backtest folds; Bates–Granger weights used alone." : "Stacking rewards models whose errors cancel others' errors, not only low-error models."))
         steps.append(CalcStep(title: "5 · Robust consensus (converged in \(consensus.iterations.count - 1) iterations)",
                               formula: "c = Σ wₘFₘ; uₘ = (Fₘ − c)/(\(String(format: "%.3f", consensus.tuning))·s); wₘ ← w₀ₘ·(1 − uₘ²)²·[|uₘ| < 1]; repeat until Δc ≤ 1e-9",
                               values: [CalcValue("Robust scale s", consensus.scale, .money), CalcValue("Consensus Σ over horizon", consensus.finalConsensus, .money),
