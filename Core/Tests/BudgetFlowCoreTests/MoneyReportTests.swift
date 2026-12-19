@@ -198,3 +198,34 @@ final class MoneyReportTests: XCTestCase {
         XCTAssertNotNil(NumberGlossary.entries["netWorth"])
     }
 }
+
+final class MoneyReportGapTests: XCTestCase {
+    func testUnsortedUsesWalletIDs() {
+        var st = LedgerSettings()
+        st.walletCategoryIDs = ["Misc": "5c5c4e23-00c8-8000-8000-000000000000", "Other": "abc"]
+        XCTAssertTrue(MoneyReportEngine.isUnsorted("Misc", st), "fixed Wallet id wins over the name")
+        XCTAssertFalse(MoneyReportEngine.isUnsorted("Other", st), "a real Wallet category named Other is sorted")
+        XCTAssertTrue(MoneyReportEngine.isUnsorted("", LedgerSettings()))
+        XCTAssertFalse(MoneyReportEngine.isUnsorted("Groceries", LedgerSettings()))
+    }
+
+    func testGoalUsesReferenceCurrency() {
+        let tz = TimeZone(identifier: "Asia/Manila")!
+        let clock = DayClock(timeZone: tz)
+        let today = CivilDate(year: 2026, month: 11, day: 20).dayNumber
+        var snap = LedgerSnapshot()
+        snap.settings.timeZoneID = "Asia/Manila"
+        var usd = FinanceAccount(id: "usd", name: "USD", kind: .savings, currency: "USD", openingBalance: 100)
+        usd.referenceRateOverride = 58
+        snap.accounts = [usd]
+        snap.transactions = [LedgerTransaction(id: "x", accountID: "usd", date: clock.noon(today - 5), amount: -1, currency: "USD",
+                                               refAmount: -58, category: "Food", source: .manual)]
+        snap.goals = [SavingsGoal(name: "Fund", target: 5_800, accountIDs: ["usd"])]
+        let now = clock.noon(today)
+        let r = AnalyticsEngine.report(snapshot: snap, scope: .netWorth, now: now)
+        let m = MoneyReportEngine.build(snapshot: snap, report: r, review: nil, budgets: [], forecast: nil, today: today)
+        let g = m.allFindings.first { $0.id == "plan.g.\(snap.goals[0].id)" }
+        XCTAssertNotNil(g)
+        XCTAssertTrue(g!.plain.contains("₱5,740 of ₱5,800"), g!.plain)
+    }
+}

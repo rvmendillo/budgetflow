@@ -1,26 +1,20 @@
 schema: 1
 story: ux-report
-gate: PASS_WITH_CONCERNS
+gate: PASS
 status_reason: >
-  Engine is pure, evidence-based and covered by synthetic tests for each major rule plus readability
-  checks. App code compiles only in CI. Some screens still use explainers built into the screen rather
-  than the new sheet.
+  All concerns from the first review are resolved in 0.31.1. The engine is pure and evidence based,
+  covered by synthetic tests for each major rule, readability checks, a Wallet-ID category test and
+  a multi-currency goal test.
 reviewer: QA (BMAD review)
-top_issues:
+resolved:
   - id: UX-001
-    severity: low
-    finding: Forecast detail and crypto stats keep their existing inline explanations; they do not yet use ExplainSheet.
-    suggested_action: Move them to `.explainable` in a later pass.
+    resolution: Forecast expected balance, likely range, lowest point and risk of zero, plus each coin's swings, worst fall and bad month, now open ExplainSheet.
   - id: ENG-002
-    severity: low
-    finding: Goal progress sums native balances of linked accounts without FX conversion.
-    suggested_action: Convert with the account rate when goals span currencies.
+    resolution: Goal progress uses LedgerMerger.referenceBalances, so linked accounts in other currencies are converted.
   - id: ENG-003
-    severity: low
-    finding: "Uncategorized" detection is name based (empty, unknown, uncategorized, other).
-    suggested_action: Use Wallet fixed category IDs when available.
+    resolution: Unsorted spending uses Wallet's fixed unknown and uncategorized category IDs when synced, and falls back to the category name.
 nfr_validation:
-  security: PASS (no new data leaves the device; share is user-initiated text)
-  performance: PASS (report builds in under 0.1 s on the sample ledger in release)
-  reliability: PASS (empty ledger returns a friendly verdict, no crash paths)
-  maintainability: PASS (rules grouped by section, each with id, tone, evidence)
+  security: PASS
+  performance: PASS
+  reliability: PASS
+  maintainability: PASS

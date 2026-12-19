@@ -138,12 +138,38 @@ private struct CoinStatsCard: View {
                     } else if c.return30 != nil || c.volatility != nil {
                         Text("30d \(pct(c.return30)) · 90d \(pct(c.return90)) · 1y \(pct(c.return365))")
                             .font(BFFont.caption).foregroundStyle(.secondary)
-                        Text("Volatility \(c.volatility.map { "\(Int(($0 * 100).rounded()))%/yr" } ?? "–") · Max drop \(c.maxDrawdown.map { "\(Int(($0 * 100).rounded()))%" } ?? "–") · Bad month (95%) \(c.monthVaR95.map { "−\(Int(($0 * 100).rounded()))%" } ?? "–")")
-                            .font(BFFont.caption).foregroundStyle(.secondary)
+                        HStack(spacing: 6) {
+                            if let v = c.volatility {
+                                chip("Swings", "\(Int((v * 100).rounded()))%/yr").explainable(NumberGlossary.explain("volatility", value: v,
+                                    display: "\(Int((v * 100).rounded()))% a year", how: "How much \(c.asset)'s daily price moved, scaled up to a year.",
+                                    status: v > 0.8 ? "Very risky." : v > 0.4 ? "Risky, normal for crypto." : "Calm for crypto.", id: "vol.\(c.asset)"))
+                            }
+                            if let d = c.maxDrawdown {
+                                chip("Worst fall", "\(Int((d * 100).rounded()))%").explainable(NumberGlossary.explain("drawdown", value: d,
+                                    display: "\(Int((d * 100).rounded()))%", how: "The biggest drop of \(c.asset) from a high to a later low in the price history we have.",
+                                    status: "\(c.asset) once lost \(Int((d * 100).rounded()))% from its high.", id: "dd.\(c.asset)"))
+                            }
+                            if let q = c.monthVaR95 {
+                                chip("Bad month", "−\(Int((q * 100).rounded()))%").explainable(NumberGlossary.explain("var", value: q,
+                                    display: "−\(Int((q * 100).rounded()))%", how: "We looked at every 30-day stretch of \(c.asset). The worst 5% lost at least this much.",
+                                    status: "On your \(Fmt.money(c.value, code: store.currency)), that is about \(Fmt.money(c.value * q, code: store.currency)).", id: "var.\(c.asset)"))
+                            }
+                        }
                     }
                 }
                 if c.id != result.coins.last?.id { Divider() }
             }
         }
+    }
+
+    private func chip(_ label: String, _ value: String) -> some View {
+        HStack(spacing: 3) {
+            Text(label).foregroundStyle(.secondary)
+            Text(value)
+            Image(systemName: "info.circle").fontWeight(.light).foregroundStyle(Brand.teal)
+        }
+        .font(BFFont.caption2)
+        .padding(.horizontal, 8).padding(.vertical, 4)
+        .overlay(Capsule().strokeBorder(Brand.hairline))
     }
 }

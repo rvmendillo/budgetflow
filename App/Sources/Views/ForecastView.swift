@@ -198,6 +198,10 @@ struct ForecastSummary: View {
             Text(Fmt.money(f.end?.center ?? f.startBalance, code: store.currency))
                 .font(BFFont.number(34)).foregroundStyle(.white)
                 .accessibilityIdentifier("forecastCenter")
+                .explainable(NumberGlossary.explain("forecast", value: f.end?.center ?? f.startBalance,
+                    display: Fmt.money(f.end?.center ?? f.startBalance, code: store.currency),
+                    how: "Start from \(Fmt.money(f.startBalance, code: store.currency)) today. Add expected income \(Fmt.money(f.expectedIncome, code: store.currency)), subtract expected spending \(Fmt.money(f.expectedExpense, code: store.currency)) and planned payments. Several methods are tested on your past data and the best ones are combined.",
+                    status: (f.end?.center ?? 0) >= f.startBalance ? "Your cash is expected to grow." : "Your cash is expected to shrink."))
             Text("\(Fmt.signedMoney((f.end?.center ?? 0) - f.startBalance, code: store.currency)) from \(Fmt.money(f.startBalance, code: store.currency)) today")
                 .font(BFFont.subheadline).foregroundStyle(.white.opacity(0.9))
             HStack(spacing: 16) {
@@ -206,15 +210,27 @@ struct ForecastSummary: View {
                     Text("\(Fmt.compact(f.end?.lower ?? 0, code: store.currency)) – \(Fmt.compact(f.end?.upper ?? 0, code: store.currency))")
                         .font(BFFont.subheadline.weight(.semibold)).foregroundStyle(.white)
                 }
+                .explainable(NumberGlossary.explain("forecastRange", value: (f.end?.upper ?? 0) - (f.end?.lower ?? 0),
+                    display: "\(Fmt.compact(f.end?.lower ?? 0, code: store.currency)) – \(Fmt.compact(f.end?.upper ?? 0, code: store.currency))",
+                    how: "We simulated \(f.monteCarlo.paths) possible futures from your own past days. \(Int(f.request.bandCoverage * 100))% of them ended inside this range.",
+                    status: "The range is \(Fmt.money((f.end?.upper ?? 0) - (f.end?.lower ?? 0), code: store.currency)) wide."))
                 VStack(alignment: .leading) {
                     Text("Lowest point").font(BFFont.caption).foregroundStyle(.white.opacity(0.7))
                     Text(f.lowest.map { "\(Fmt.compact($0.center, code: store.currency)) · \(Fmt.shortDay($0.day))" } ?? "—")
                         .font(BFFont.subheadline.weight(.semibold)).foregroundStyle(.white)
                 }
+                .explainable(NumberGlossary.explain("lowest", value: f.lowest?.center ?? 0,
+                    display: f.lowest.map { Fmt.money($0.center, code: store.currency) } ?? "—",
+                    how: "The lowest point of the expected path\(f.lowest.map { ", on \(Fmt.day($0.day))" } ?? ""). It is usually just before income arrives.",
+                    status: (f.lowest?.center ?? 0) < 0 ? "Below zero. Move money or delay a bill before then." : "Stays above zero."))
                 VStack(alignment: .leading) {
                     Text("Risk of ≤ 0").font(BFFont.caption).foregroundStyle(.white.opacity(0.7))
                     Text(Fmt.percent(f.monteCarlo.probabilityBelowZero, decimals: 1)).font(BFFont.subheadline.weight(.semibold)).foregroundStyle(.white)
                 }
+                .explainable(NumberGlossary.explain("belowZero", value: f.monteCarlo.probabilityBelowZero,
+                    display: Fmt.percent(f.monteCarlo.probabilityBelowZero, decimals: 1),
+                    how: "Out of \(f.monteCarlo.paths) simulated futures, the share where your balance fell to zero or below.",
+                    status: f.monteCarlo.probabilityBelowZero < 0.05 ? "Low risk." : "Above the 5% comfort level."))
             }
             if let cross = f.firstLowerBelowZero {
                 Label("Lower scenario crosses zero on \(Fmt.day(cross.day))", systemImage: "exclamationmark.triangle.fill")

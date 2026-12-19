@@ -493,11 +493,11 @@ public enum MoneyReportEngine {
                               plain: "Your \(fine.count) budget\(fine.count == 1 ? " is" : "s are") on pace to stay inside the limit.",
                               because: "We projected each budget to the end of its period.", confidence: .high, numbers: []))
         }
-        let bal = LedgerMerger.balances(snapshot)
+        let bal = LedgerMerger.referenceBalances(snapshot)
         for g in snapshot.goals {
             let target = NSDecimalNumber(decimal: g.target).doubleValue
             guard target > 0 else { continue }
-            let saved = g.accountIDs.reduce(0.0) { $0 + NSDecimalNumber(decimal: bal[$1] ?? 0).doubleValue }
+            let saved = g.accountIDs.reduce(0.0) { $0 + (bal[$1] ?? 0) }
             let left = max(0, target - saved)
             if left == 0 {
                 plan.append(.init(id: "plan.g.\(g.id)", tone: .good, title: "\(g.name): reached", plain: "You saved the full \(m(target)).", because: "The linked accounts hold \(m(saved)).", confidence: .high, numbers: []))
@@ -555,7 +555,7 @@ public enum MoneyReportEngine {
                             because: "The newest record is from \(report.dataAgeDays) days ago.", confidence: .high, numbers: []))
         }
         if pExpense > 0 {
-            let unsorted = pExp.filter { $0.category.isEmpty || $0.category.lowercased().contains("unknown") || $0.category.lowercased().contains("uncategor") || $0.category.lowercased() == "other" }
+            let unsorted = pExp.filter { isUnsorted($0.category, snapshot.settings) }
                 .reduce(0) { $0 + $1.amount } / pExpense
             if unsorted > 0.1 {
                 dq.append(.init(id: "dq.unsorted", tone: .watch, title: "Some spending has no category",
@@ -595,5 +595,16 @@ public enum MoneyReportEngine {
 
         return MoneyReport(periodTitle: period.title, verdict: verdict, tone: tone, score: review?.score,
                            headline: headline, sections: sections, actions: Array(ranked.prefix(5)))
+    }
+
+    /// Wallet's fixed "unknown"/"uncategorized" category IDs (identical in every Wallet account).
+    static let walletUnknownIDs: Set<String> = ["5c5c32c8-0082-8000-8000-000000000000", "5c5c32c9-0082-8000-8000-000000000000",
+                                                "5c5c4e23-00c8-8000-8000-000000000000"]
+
+    /// Uses Wallet's fixed category IDs when synced; falls back to the category name.
+    static func isUnsorted(_ category: String, _ settings: LedgerSettings) -> Bool {
+        if let id = settings.walletCategoryIDs?[category] { return walletUnknownIDs.contains(id) }
+        let c = category.lowercased()
+        return c.isEmpty || c.contains("unknown") || c.contains("uncategor") || c == "other"
     }
 }
