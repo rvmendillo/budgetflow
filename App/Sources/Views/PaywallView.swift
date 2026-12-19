@@ -30,7 +30,7 @@ struct LockBadge: View {
     let feature: ProFeature?
     var body: some View {
         if let feature, !license.allows(feature) {
-            Image(systemName: "lock.fill").font(.caption).foregroundStyle(.secondary).accessibilityLabel("Locked")
+            Image(systemName: "lock.fill").font(BFFont.caption).foregroundStyle(.secondary).accessibilityLabel("Locked")
         }
     }
 }
@@ -49,7 +49,7 @@ struct PaywallView: View {
                 Section {
                     VStack(alignment: .leading, spacing: 8) {
                         BrandMark(size: 48)
-                        Text("BudgetFlow Pro").font(.title2.bold())
+                        Text("BudgetFlow Pro").font(BFFont.title2.bold())
                         if let feature { Text("\(feature.title) is a Pro feature.").foregroundStyle(.secondary) }
                     }
                     .listRowBackground(Color.clear)
@@ -70,9 +70,9 @@ struct PaywallView: View {
                         } label: {
                             HStack {
                                 VStack(alignment: .leading) {
-                                    Text(p.name).font(.headline)
+                                    Text(p.name).font(BFFont.headline)
                                     Text(p.entitlements.contains("api") ? "Developer API · \(Int(p.monthly_quota ?? 0)) calls/month" : "All Pro features")
-                                        .font(.caption).foregroundStyle(.secondary)
+                                        .font(BFFont.caption).foregroundStyle(.secondary)
                                 }
                                 Spacer()
                                 Image(systemName: "arrow.up.forward.app").foregroundStyle(Brand.teal)
@@ -88,10 +88,10 @@ struct PaywallView: View {
                     Text("Checkout opens in Safari. After paying, tap “Open BudgetFlow to activate”.")
                 }
                 Section("Already bought?") {
-                    TextField("Paste license key", text: $key, axis: .vertical).lineLimit(1...3).font(.footnote.monospaced())
+                    TextField("Paste license key", text: $key, axis: .vertical).lineLimit(1...3).font(BFFont.footnote.monospaced())
                     Button("Activate") { if license.apply(key) { dismiss() } }.disabled(key.isEmpty)
                 }
-                if let m = license.message { Section { Text(m).font(.footnote) } }
+                if let m = license.message { Section { Text(m).font(BFFont.footnote) } }
             }
             .navigationTitle("Upgrade")
             .navigationBarTitleDisplayMode(.inline)
@@ -134,7 +134,7 @@ struct LicenseView: View {
                         Button("Remove license from this device", role: .destructive) { confirmSignOut = true }
                     }
                 }
-                if let m = license.message { Section { Text(m).font(.footnote) } }
+                if let m = license.message { Section { Text(m).font(BFFont.footnote) } }
             }
         }
         .navigationTitle("Account & license")

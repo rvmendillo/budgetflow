@@ -14,9 +14,23 @@ enum Brand {
     static let tagline = "Money, in motion."
     static let subtitle = "See the rhythm behind your money."
 
+    /// Hero surface: a quiet navy field (a whisper of teal) instead of a loud gradient.
     static var heroGradient: LinearGradient {
-        LinearGradient(colors: [navy, deepTeal], startPoint: .topLeading, endPoint: .bottomTrailing)
+        LinearGradient(colors: [navy, Color(red: 14 / 255, green: 38 / 255, blue: 72 / 255)], startPoint: .topLeading, endPoint: .bottomTrailing)
     }
+
+    private static func dynamic(_ light: UIColor, _ dark: UIColor) -> Color {
+        Color(UIColor { $0.userInterfaceStyle == .dark ? dark : light })
+    }
+    private static func rgb(_ hex: UInt32) -> UIColor {
+        UIColor(red: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+    }
+    /// Page background: near-white / deep ink.
+    static let canvas = dynamic(rgb(0xF7F9FB), rgb(0x0B1220))
+    /// Card surface: white / raised ink.
+    static let surface = dynamic(.white, rgb(0x111A2B))
+    /// 1pt card border.
+    static let hairline = dynamic(rgb(0xE3E8EF), rgb(0x1F2A3D))
 
     static var ribbonGradient: LinearGradient {
         LinearGradient(colors: [mint, teal], startPoint: .leading, endPoint: .trailing)
@@ -66,10 +80,10 @@ struct BrandHeader: View {
             BrandMark(size: 42)
             VStack(alignment: .leading, spacing: 2) {
                 Text("BudgetFlow")
-                    .font(.title2.weight(.bold))
+                    .font(BFFont.title2)
                     .foregroundStyle(.primary)
                 Text(subtitle ?? Brand.tagline)
-                    .font(.subheadline)
+                    .font(BFFont.subheadline)
                     .foregroundStyle(.secondary)
             }
             Spacer()
@@ -87,7 +101,42 @@ struct BFCard<Content: View>: View {
         VStack(alignment: .leading, spacing: 10) { content }
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .background(Brand.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Brand.hairline, lineWidth: 1))
+            .shadow(color: Brand.navy.opacity(0.04), radius: 8, y: 2)
+    }
+}
+
+/// Small figure tile: caps label, light number, optional change chip.
+struct StatTile: View {
+    let label: String
+    let value: String
+    var delta: Double? = nil
+    var goodWhenUp = true
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label.uppercased()).font(BFFont.label).tracking(0.8).foregroundStyle(.secondary)
+            Text(value).font(BFFont.number(22)).lineLimit(1).minimumScaleFactor(0.6)
+            if let delta { DeltaChip(delta: delta, goodWhenUp: goodWhenUp) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// "+4.2%" chip coloured by whether the move is good.
+struct DeltaChip: View {
+    let delta: Double
+    var goodWhenUp = true
+
+    var body: some View {
+        let good = (delta >= 0) == goodWhenUp
+        Label(String(format: "%@%.1f%%", delta >= 0 ? "+" : "", delta * 100), systemImage: delta >= 0 ? "arrow.up.right" : "arrow.down.right")
+            .font(BFFont.caption2)
+            .padding(.horizontal, 6).padding(.vertical, 2)
+            .background((good ? Brand.income : Brand.expense).opacity(0.1), in: Capsule())
+            .foregroundStyle(good ? Brand.income : Brand.expense)
     }
 }
 
@@ -97,8 +146,8 @@ struct SectionTitle: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            if let systemImage { Image(systemName: systemImage).foregroundStyle(Brand.teal) }
-            Text(title).font(.headline)
+            if let systemImage { Image(systemName: systemImage).fontWeight(.light).foregroundStyle(Brand.teal) }
+            Text(title).font(BFFont.headline)
         }
     }
 }
@@ -109,7 +158,7 @@ struct Pill: View {
 
     var body: some View {
         Text(text)
-            .font(.caption.weight(.semibold))
+            .font(BFFont.caption.weight(.semibold))
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
             .background(color.opacity(0.15), in: Capsule())

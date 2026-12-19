@@ -13,7 +13,7 @@ struct CalculationView: View {
         List {
             Section {
                 Text("BudgetFlow runs several independent forecasting methods, scores each one on how well it would have predicted your own past, combines them with weights earned in those backtests, and keeps re-weighting until the models' consensus stops moving. A Monte Carlo simulation, run until its statistics converge, supplies the range, which is then calibrated against the backtests.")
-                    .font(.footnote)
+                    .font(BFFont.footnote)
             }
             Section("Steps") {
                 ForEach(forecast.steps) { step in
@@ -40,20 +40,20 @@ struct CalculationView: View {
                 LabeledContent("Scale factor κ", value: Fmt.number(forecast.calibration.scale, decimals: 3))
                 LabeledContent("Calibrated coverage", value: Fmt.percent(forecast.calibration.calibratedCoverage))
                 Text("Coverage is measured on past periods the models did not see. With few folds it is a rough check, not a guarantee.")
-                    .font(.caption2).foregroundStyle(.secondary)
+                    .font(BFFont.caption2).foregroundStyle(.secondary)
             }
             if !forecast.streams.isEmpty {
                 Section("Recurring schedule used") {
                     ForEach(forecast.streams) { s in
                         LabeledContent("\(s.title) · \(s.cadence.title)", value: Fmt.signedMoney(s.signedTypical, code: store.currency))
-                            .font(.footnote)
+                            .font(BFFont.footnote)
                     }
                 }
             }
             if !forecast.interest.isEmpty {
                 Section("Interest schedule (first 31 days)") {
                     ForEach(forecast.interest) { p in
-                        Text(p.accountName).font(.subheadline.weight(.semibold))
+                        Text(p.accountName).font(BFFont.subheadline.weight(.semibold))
                         ForEach(p.schedule.prefix(31), id: \.day) { d in
                             HStack {
                                 Text(Fmt.shortDay(d.day)).frame(width: 64, alignment: .leading)
@@ -62,7 +62,7 @@ struct CalculationView: View {
                                 Spacer()
                                 Text(Fmt.moneyCents(d.net, code: store.currency))
                             }
-                            .font(.caption.monospacedDigit())
+                            .font(BFFont.caption.monospacedDigit())
                         }
                     }
                 }
@@ -80,13 +80,13 @@ struct StepView: View {
 
     var body: some View {
         DisclosureGroup(isExpanded: $expanded) {
-            Text(step.formula).font(.caption.monospaced()).foregroundStyle(Brand.teal).padding(.vertical, 2)
+            Text(step.formula).font(BFFont.caption.monospaced()).foregroundStyle(Brand.teal).padding(.vertical, 2)
             ForEach(Array(step.values.enumerated()), id: \.offset) { _, v in
-                LabeledContent(v.label, value: Fmt.calcValue(v, code: store.currency)).font(.caption)
+                LabeledContent(v.label, value: Fmt.calcValue(v, code: store.currency)).font(BFFont.caption)
             }
-            if !step.note.isEmpty { Text(step.note).font(.caption2).foregroundStyle(.secondary) }
+            if !step.note.isEmpty { Text(step.note).font(BFFont.caption2).foregroundStyle(.secondary) }
         } label: {
-            Text(step.title).font(.subheadline.weight(.medium))
+            Text(step.title).font(BFFont.subheadline.weight(.medium))
         }
     }
 }
@@ -98,9 +98,9 @@ struct ModelRowView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text(model.name).font(.subheadline.weight(.medium))
+                Text(model.name).font(BFFont.subheadline.weight(.medium))
                 Spacer()
-                Text(Fmt.percent(model.finalWeight, decimals: 1)).font(.subheadline.monospacedDigit()).foregroundStyle(Brand.teal)
+                Text(Fmt.percent(model.finalWeight, decimals: 1)).font(BFFont.subheadline.monospacedDigit()).foregroundStyle(Brand.teal)
             }
             ProgressView(value: model.finalWeight).tint(Brand.teal)
             HStack(spacing: 10) {
@@ -109,7 +109,7 @@ struct ModelRowView: View {
                 Spacer()
                 Text("Σ \(Fmt.compact(model.horizonTotal, code: store.currency))")
             }
-            .font(.caption).foregroundStyle(.secondary)
+            .font(BFFont.caption).foregroundStyle(.secondary)
         }
     }
 }
@@ -123,12 +123,12 @@ struct ModelDetailView: View {
     var body: some View {
         List {
             Section("Method") {
-                Text(model.family).font(.footnote).foregroundStyle(.secondary)
-                Text(model.formula).font(.callout.monospaced())
+                Text(model.family).font(BFFont.footnote).foregroundStyle(.secondary)
+                Text(model.formula).font(BFFont.callout.monospaced())
             }
             Section("Parameters at today's origin") {
                 ForEach(Array(model.parameters.enumerated()), id: \.offset) { _, p in
-                    LabeledContent(p.label, value: Fmt.calcValue(p, code: store.currency)).font(.footnote)
+                    LabeledContent(p.label, value: Fmt.calcValue(p, code: store.currency)).font(BFFont.footnote)
                 }
             }
             Section("Backtest score") {
@@ -153,10 +153,10 @@ struct ModelDetailView: View {
                     .frame(height: 180)
                     ForEach(model.folds, id: \.origin) { fold in
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("From \(Fmt.day(fold.origin)) · score \(Fmt.money(fold.score, code: store.currency))").font(.caption.weight(.semibold))
+                            Text("From \(Fmt.day(fold.origin)) · score \(Fmt.money(fold.score, code: store.currency))").font(BFFont.caption.weight(.semibold))
                             ForEach(Array(fold.checkpoints.enumerated()), id: \.offset) { i, h in
                                 Text("day \(h): predicted \(Fmt.money(fold.predicted[i], code: store.currency)), actual \(Fmt.money(fold.actual[i], code: store.currency))")
-                                    .font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+                                    .font(BFFont.caption2.monospacedDigit()).foregroundStyle(.secondary)
                             }
                         }
                     }
@@ -198,7 +198,7 @@ struct ConsensusChart: View {
             .chartLegend(position: .bottom, alignment: .leading)
             .frame(height: 200)
             Text("Iteration 0 starts at the weighted median of the models' horizon totals. Each pass down-weights models far from the consensus (Tukey biweight, scale \(Fmt.money(report.scale, code: store.currency))) until nothing changes. \(report.converged ? "Converged." : "Stopped at the iteration cap.")")
-                .font(.caption2).foregroundStyle(.secondary)
+                .font(BFFont.caption2).foregroundStyle(.secondary)
         }
     }
 }
@@ -223,7 +223,7 @@ struct MonteCarloChart: View {
             .chartYAxis { AxisMarks { v in AxisGridLine(); AxisValueLabel { if let d = v.as(Double.self) { Text(Fmt.compact(d, code: store.currency)) } } } }
             .frame(height: 180)
             Text("\(report.paths) paths in \(report.batches.count) batches; stopped when every statistic moved less than \(Fmt.percent(report.tolerance, decimals: 1)) of the P10–P90 width three batches in a row. Last change: \(Fmt.percent(report.batches.last?.relativeChange, decimals: 2)).")
-                .font(.caption2).foregroundStyle(.secondary)
+                .font(BFFont.caption2).foregroundStyle(.secondary)
         }
     }
 }
@@ -243,7 +243,7 @@ struct HistogramChart: View {
             }
             .chartXAxis { AxisMarks { v in AxisGridLine(); AxisValueLabel { if let d = v.as(Double.self) { Text(Fmt.compact(d, code: store.currency)) } } } }
             .frame(height: 140)
-            Text("Distribution of simulated end balances (1st–99th percentile).").font(.caption2).foregroundStyle(.secondary)
+            Text("Distribution of simulated end balances (1st–99th percentile).").font(BFFont.caption2).foregroundStyle(.secondary)
         }
     }
 }

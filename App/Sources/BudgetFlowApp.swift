@@ -19,6 +19,16 @@ struct BudgetFlowApp: App {
             _store = StateObject(wrappedValue: FinanceStore())
             if LicenseStore.allowsNow(.localAPI) { LocalAPIServer.shared.start() }
         }
+        Self.styleNavigationBars()
+    }
+
+    /// Montserrat Light titles in every navigation bar.
+    private static func styleNavigationBars() {
+        let nav = UINavigationBar.appearance()
+        nav.largeTitleTextAttributes = [.font: BFFont.uiFont(32, "Montserrat-Light")]
+        nav.titleTextAttributes = [.font: BFFont.uiFont(17, "Montserrat-Medium")]
+        UISegmentedControl.appearance().setTitleTextAttributes([.font: BFFont.uiFont(13, "Montserrat-Medium")], for: .normal)
+        UITabBarItem.appearance().setTitleTextAttributes([.font: BFFont.uiFont(10, "Montserrat-Medium")], for: .normal)
     }
 
     var body: some Scene {
@@ -29,6 +39,7 @@ struct BudgetFlowApp: App {
                 .environmentObject(license)
                 .overlay { if lock.isLocked || lock.isObscured { LockScreen(lock: lock).transition(.opacity) } }
                 .tint(Brand.teal)
+                .font(BFFont.body)
                 .onOpenURL { url in if !license.handle(url) { store.handleOpenURL(url) } }
                 .onAppear {
                     if lock.isLocked { Task { await lock.unlock() } }

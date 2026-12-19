@@ -17,11 +17,11 @@ struct ImportPreviewView: View {
                 Section {
                     Label("Local copy ready", systemImage: "checkmark.seal.fill").foregroundStyle(Brand.income)
                     LabeledContent("File", value: pending.file.originalFileName)
-                    LabeledContent("Saved as", value: pending.file.storedFileName).font(.caption)
+                    LabeledContent("Saved as", value: pending.file.storedFileName).font(BFFont.caption)
                     LabeledContent("Size", value: Fmt.bytes.string(fromByteCount: Int64(pending.file.byteCount)))
                     if let previous = store.snapshot.imports.first(where: { $0.sha256 == pending.file.sha256 }) {
                         Label("Same file imported \(previous.importedAt.formatted(date: .abbreviated, time: .shortened)); importing again changes nothing.",
-                              systemImage: "info.circle").font(.footnote)
+                              systemImage: "info.circle").font(BFFont.footnote)
                     }
                 } header: { Text("Copying and reading") }
                 Section("Detected") {
@@ -43,9 +43,9 @@ struct ImportPreviewView: View {
                 }
                 if !r.warnings.isEmpty || !r.skipped.isEmpty {
                     Section("Warnings") {
-                        ForEach(r.warnings, id: \.self) { Label($0, systemImage: "exclamationmark.triangle").font(.footnote) }
+                        ForEach(r.warnings, id: \.self) { Label($0, systemImage: "exclamationmark.triangle").font(BFFont.footnote) }
                         ForEach(Array(r.skipped.prefix(20).enumerated()), id: \.offset) { _, s in
-                            Text("Line \(s.line): \(s.reason)").font(.caption).foregroundStyle(.secondary)
+                            Text("Line \(s.line): \(s.reason)").font(BFFont.caption).foregroundStyle(.secondary)
                         }
                         if r.records.contains(where: \.fxWarning) {
                             Toggle("Fix unusual exchange rates with the typical rate", isOn: $repairFX)
@@ -54,7 +54,7 @@ struct ImportPreviewView: View {
                 }
                 Section {
                     Text("Existing records are matched before adding new ones: re-importing a newer export adds new records, applies edits, and removes records you deleted in Wallet within the export's date range. Transfers between your accounts are excluded from income and spending.")
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(BFFont.footnote).foregroundStyle(.secondary)
                 }
             }
             .navigationTitle("Update your ledger")
@@ -93,15 +93,15 @@ struct ImportCenterView: View {
                 }
                 ForEach(store.snapshot.imports) { r in
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(r.originalFileName).font(.subheadline.weight(.medium)).lineLimit(1)
-                        Text("\(r.importedAt.formatted(date: .abbreviated, time: .shortened)) · \(r.formatName)").font(.caption).foregroundStyle(.secondary)
+                        Text(r.originalFileName).font(BFFont.subheadline.weight(.medium)).lineLimit(1)
+                        Text("\(r.importedAt.formatted(date: .abbreviated, time: .shortened)) · \(r.formatName)").font(BFFont.caption).foregroundStyle(.secondary)
                         Text("\(r.rowCount) rows: \(r.inserted) new, \(r.updated) updated, \(r.removed) removed, \(r.unchanged) unchanged, \(r.skipped) skipped")
-                            .font(.caption)
-                        ForEach(r.warnings, id: \.self) { Text($0).font(.caption2).foregroundStyle(Brand.warning) }
+                            .font(BFFont.caption)
+                        ForEach(r.warnings, id: \.self) { Text($0).font(BFFont.caption2).foregroundStyle(Brand.warning) }
                         if let url = store.localCopyURL(for: r) {
-                            ShareLink(item: url) { Label("Share local copy", systemImage: "square.and.arrow.up") }.font(.caption)
+                            ShareLink(item: url) { Label("Share local copy", systemImage: "square.and.arrow.up") }.font(BFFont.caption)
                         } else {
-                            Text("Local copy missing").font(.caption2).foregroundStyle(.secondary)
+                            Text("Local copy missing").font(BFFont.caption2).foregroundStyle(.secondary)
                         }
                     }
                 }

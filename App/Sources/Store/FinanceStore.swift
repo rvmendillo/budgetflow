@@ -584,6 +584,22 @@ final class FinanceStore: ObservableObject {
         return snapshot.budgets.map { PlanningEngine.budgetStatus($0, snapshot: snapshot, today: today) }
     }
 
+    /// Plain-language monthly report built from everything the app already knows.
+    func moneyReport(_ period: MoneyReportEngine.Period) -> MoneyReport? {
+        guard let report else { return nil }
+        let today = clock.today()
+        let budgets = budgetStatuses()
+        let review = ReviewEngine.review(snapshot: snapshot, report: report, budgets: budgets, today: today)
+        var brief: ForecastBrief?
+        if let f = forecast, let end = f.end, let low = f.lowest {
+            brief = ForecastBrief(horizonDays: end.day - f.origin, expectedEnd: end.center, lowEnd: end.lower, highEnd: end.upper,
+                                  lowestExpected: low.center, lowestDay: low.day, chanceBelowZero: f.monteCarlo.probabilityBelowZero,
+                                  cryptoLow: cryptoForecast?.end?.p10, cryptoHigh: cryptoForecast?.end?.p90)
+        }
+        return MoneyReportEngine.build(snapshot: snapshot, report: report, review: review, budgets: budgets,
+                                       forecast: brief, period: period, today: today)
+    }
+
     // MARK: - Settings & backup
 
     // MARK: - Dashboard elements & widgets

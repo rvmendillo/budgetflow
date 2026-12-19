@@ -16,7 +16,7 @@ struct DeveloperAPIView: View {
                 if LicenseKeys.storeURL == nil {
                     Section {
                         Text("This build has no store server configured, so hosted API keys aren't available. Your companion server's admin token works as an owner key (see docs/api.md).")
-                            .font(.footnote)
+                            .font(BFFont.footnote)
                     }
                 } else {
                     if let a = license.account {
@@ -27,7 +27,7 @@ struct DeveloperAPIView: View {
                     }
                     if let k = newKey {
                         Section {
-                            Text(k).font(.footnote.monospaced()).textSelection(.enabled)
+                            Text(k).font(BFFont.footnote.monospaced()).textSelection(.enabled)
                             Button("Copy key") { UIPasteboard.general.string = k }
                         } header: { Text("New key") } footer: { Text("Copy it now. It won't be shown again.") }
                     }
@@ -43,21 +43,21 @@ struct DeveloperAPIView: View {
                         if license.keys.isEmpty { Text("No keys yet.").foregroundStyle(.secondary) }
                         ForEach(license.keys.filter { !$0.revoked }) { k in
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(k.name).font(.subheadline.weight(.semibold))
-                                Text("\(k.prefix) · \(k.scopes.joined(separator: ", "))").font(.caption.monospaced()).foregroundStyle(.secondary)
+                                Text(k.name).font(BFFont.subheadline.weight(.semibold))
+                                Text("\(k.prefix) · \(k.scopes.joined(separator: ", "))").font(BFFont.caption.monospaced()).foregroundStyle(.secondary)
                                 Text(k.last_used.map { "Last used \(Date(timeIntervalSince1970: TimeInterval($0)).formatted(.relative(presentation: .named)))" } ?? "Never used")
-                                    .font(.caption2).foregroundStyle(.secondary)
+                                    .font(BFFont.caption2).foregroundStyle(.secondary)
                             }
                             .swipeActions { Button("Revoke", role: .destructive) { revoking = k } }
                         }
                     }
                     Section {
                         if let base = LicenseKeys.storeURL {
-                            LabeledContent("Base URL", value: base.absoluteString).font(.footnote)
+                            LabeledContent("Base URL", value: base.absoluteString).font(BFFont.footnote)
                             Button("Open API docs") { openURL(base.appendingPathComponent("docs")) }
                         }
                     }
-                    if let m = license.message { Section { Text(m).font(.footnote) } }
+                    if let m = license.message { Section { Text(m).font(BFFont.footnote) } }
                 }
             }
             .refreshable { license.loadAccount() }

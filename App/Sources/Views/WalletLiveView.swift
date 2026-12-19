@@ -39,12 +39,12 @@ struct WalletLiveView: View {
                     }
                 }
                 .disabled(store.walletSyncing || store.walletToken == nil)
-                if let p = store.walletProgress { Text(p).font(.footnote).foregroundStyle(.secondary) }
+                if let p = store.walletProgress { Text(p).font(BFFont.footnote).foregroundStyle(.secondary) }
                 if let last = store.walletLastSync {
                     LabeledContent("Last sync", value: last.formatted(date: .abbreviated, time: .shortened))
                 }
                 if let e = store.snapshot.bankLinks.first(where: { $0.id == WalletLiveMerger.linkID })?.lastError {
-                    Text(e).font(.footnote).foregroundStyle(Brand.expense)
+                    Text(e).font(BFFont.footnote).foregroundStyle(Brand.expense)
                 }
             } footer: {
                 Text("Syncs accounts, live balances and every record (amounts in your base currency). Records imported from Wallet CSVs are replaced, so nothing doubles. Runs automatically when you open the app, at most every 15 minutes.")

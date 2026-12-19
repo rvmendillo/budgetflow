@@ -24,19 +24,20 @@ struct InsightsView: View {
                     .padding(.top, 80)
             }
         }
-        .background(Color(.systemGroupedBackground))
+        .background(Brand.canvas)
     }
 }
 
 /// Insights tab: one place for every analysis screen.
 struct InsightsHubView: View {
-    enum Page: String, CaseIterable { case overview = "Overview", review = "Review", breakdown = "Breakdown" }
-    @AppStorage("insightsPage") private var page: Page = .overview
+    enum Page: String, CaseIterable { case report = "Report", overview = "Overview", review = "Review", breakdown = "Breakdown" }
+    @AppStorage("insightsPage") private var page: Page = .report
 
     var body: some View {
         NavigationStack {
             Group {
                 switch page {
+                case .report: MoneyReportView()
                 case .overview: InsightsView()
                 case .review: ReviewView()
                 case .breakdown: BreakdownView()
@@ -84,10 +85,10 @@ struct CashFlowCard: View {
             .frame(height: 180)
             if let m = months.last {
                 Text("\(m.month.dayNumber.chartDate.formatted(.dateTime.month(.wide))): \(m.net >= 0 ? "saved" : "overspent") \(Fmt.money(abs(m.net), code: store.currency))")
-                    .font(.subheadline.weight(.medium)).foregroundStyle(m.net >= 0 ? Brand.income : Brand.expense)
+                    .font(BFFont.subheadline.weight(.medium)).foregroundStyle(m.net >= 0 ? Brand.income : Brand.expense)
             }
             Text("Last 6 months; the latest may be partial. Transfers are excluded.")
-                .font(.caption2).foregroundStyle(.secondary)
+                .font(BFFont.caption2).foregroundStyle(.secondary)
         }
     }
 }
@@ -117,7 +118,7 @@ struct SavingsRateCard: View {
                 metric("Momentum", points.last?.ewma)
             }
             Text("Savings rate = (income − spending) ÷ income, recomputed every day. Each payday is spread over the 30 days after it arrives, so the rate doesn't jump just because a window happens to hold one payday or three. Momentum weights recent days more (half-life 30 days).")
-                .font(.caption2).foregroundStyle(.secondary)
+                .font(BFFont.caption2).foregroundStyle(.secondary)
         }
     }
 
@@ -125,8 +126,8 @@ struct SavingsRateCard: View {
 
     private func metric(_ title: String, _ v: Double?) -> some View {
         VStack(alignment: .leading) {
-            Text(title).font(.caption).foregroundStyle(.secondary)
-            Text(Fmt.percent(v)).font(.headline)
+            Text(title).font(BFFont.caption).foregroundStyle(.secondary)
+            Text(Fmt.percent(v)).font(BFFont.headline)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -150,31 +151,31 @@ struct CategoryCard: View {
                 .frame(width: 180)
             }
             if slices.isEmpty {
-                Text("No expenses in the latest recorded window.").font(.callout).foregroundStyle(.secondary)
+                Text("No expenses in the latest recorded window.").font(BFFont.callout).foregroundStyle(.secondary)
             } else {
                 ForEach(slices) { s in
                     DisclosureGroup {
                         ForEach(s.leaves) { leaf in
                             HStack {
-                                Text(leaf.name).font(.footnote)
+                                Text(leaf.name).font(BFFont.footnote)
                                 Spacer()
-                                Text("\(leaf.count)×").font(.caption).foregroundStyle(.secondary)
-                                Text(Fmt.money(leaf.total, code: store.currency)).font(.footnote)
+                                Text("\(leaf.count)×").font(BFFont.caption).foregroundStyle(.secondary)
+                                Text(Fmt.money(leaf.total, code: store.currency)).font(BFFont.footnote)
                             }
                         }
                     } label: {
                         VStack(alignment: .leading, spacing: 4) {
                             HStack {
-                                Text(s.group).font(.subheadline.weight(.medium))
+                                Text(s.group).font(BFFont.subheadline.weight(.medium))
                                 Spacer()
-                                Text(Fmt.money(s.total, code: store.currency)).font(.subheadline.weight(.semibold))
+                                Text(Fmt.money(s.total, code: store.currency)).font(BFFont.subheadline.weight(.semibold))
                             }
                             ProgressView(value: s.share).tint(Brand.teal)
                             HStack {
-                                Text(Fmt.percent(s.share, decimals: 1)).font(.caption2).foregroundStyle(.secondary)
+                                Text(Fmt.percent(s.share, decimals: 1)).font(BFFont.caption2).foregroundStyle(.secondary)
                                 Spacer()
                                 if let c = s.change {
-                                    Text(String(format: "%+.0f%% from previous period", c * 100)).font(.caption2)
+                                    Text(String(format: "%+.0f%% from previous period", c * 100)).font(BFFont.caption2)
                                         .foregroundStyle(c > 0 ? Brand.expense : Brand.income)
                                 }
                             }
@@ -194,33 +195,33 @@ struct RecurringCard: View {
         BFCard {
             SectionTitle(title: "Detected recurring flows", systemImage: "repeat")
             if streams.isEmpty {
-                Text("No stable recurring candidates detected.").font(.callout).foregroundStyle(.secondary)
+                Text("No stable recurring candidates detected.").font(BFFont.callout).foregroundStyle(.secondary)
             }
             ForEach(streams) { s in
                 VStack(alignment: .leading, spacing: 3) {
                     HStack {
-                        Text(s.title).font(.subheadline.weight(.medium))
+                        Text(s.title).font(BFFont.subheadline.weight(.medium))
                         if !s.isActive { Pill(text: "Lapsed", color: .secondary) }
                         Spacer()
                         Text(Fmt.signedMoney(s.signedTypical, code: store.currency))
-                            .font(.subheadline.weight(.semibold))
+                            .font(BFFont.subheadline.weight(.semibold))
                             .foregroundStyle(s.direction > 0 ? Brand.income : Brand.expense)
                     }
                     Text("\(s.cadence.title) · seen in \(Fmt.percent(s.hitRate)) of cycles · \(s.occurrenceDays.count) times")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(BFFont.caption).foregroundStyle(.secondary)
                     if s.isActive, let next = s.nextOccurrences(after: store.clock.today(), through: store.clock.today() + 62).first {
                         Text("Next inferred date: \(Fmt.day(next))" + (s.weekendShift == .previousBusinessDay ? " (moves to Friday when it falls on a weekend)" : ""))
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(BFFont.caption).foregroundStyle(.secondary)
                     }
                     if !s.annualPeaks.isEmpty {
                         Text("Yearly peak: " + s.annualPeaks.sorted { $0.key < $1.key }.map { "\(Calendar.current.monthSymbols[$0.key - 1]) ≈ \(Fmt.money($0.value, code: store.currency))" }.joined(separator: ", "))
-                            .font(.caption).foregroundStyle(Brand.teal)
+                            .font(BFFont.caption).foregroundStyle(Brand.teal)
                     }
                 }
                 Divider()
             }
             Text("Candidates inferred from repeated amounts and timing; verify them against your bills and salary.")
-                .font(.caption2).foregroundStyle(.secondary)
+                .font(BFFont.caption2).foregroundStyle(.secondary)
         }
     }
 }
@@ -233,21 +234,21 @@ struct UnusualCard: View {
         BFCard {
             SectionTitle(title: "Unusually large expenses", systemImage: "exclamationmark.triangle")
             if items.isEmpty {
-                Text("No large-expense signals in the last 90 days.").font(.callout).foregroundStyle(.secondary)
+                Text("No large-expense signals in the last 90 days.").font(BFFont.callout).foregroundStyle(.secondary)
             }
             ForEach(items.prefix(8)) { e in
                 HStack {
                     VStack(alignment: .leading) {
-                        Text(e.category).font(.subheadline)
+                        Text(e.category).font(BFFont.subheadline)
                         Text("\(Fmt.day(e.day)) · typical \(Fmt.money(e.typical, code: store.currency)) · z = \(Fmt.number(e.modifiedZ, decimals: 1))")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(BFFont.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Text(Fmt.money(e.amount, code: store.currency)).font(.subheadline.weight(.semibold))
+                    Text(Fmt.money(e.amount, code: store.currency)).font(BFFont.subheadline.weight(.semibold))
                 }
             }
             Text("Compared with your typical expense size in the same category over the last year (modified z-score > 3.5 and at least 3× the median). These may be planned purchases.")
-                .font(.caption2).foregroundStyle(.secondary)
+                .font(BFFont.caption2).foregroundStyle(.secondary)
         }
     }
 }
@@ -269,7 +270,7 @@ struct WeekdayCard: View {
             }
             .chartYAxis { AxisMarks { v in AxisGridLine(); AxisValueLabel { if let d = v.as(Double.self) { Text(Fmt.compact(d, code: store.currency)) } } } }
             .frame(height: 150)
-            Text("Average spending per weekday over the last 180 days.").font(.caption2).foregroundStyle(.secondary)
+            Text("Average spending per weekday over the last 180 days.").font(BFFont.caption2).foregroundStyle(.secondary)
         }
     }
 }
@@ -287,8 +288,8 @@ struct HealthCard: View {
             LabeledContent("Income from recurring sources", value: Fmt.percent(report.recurringIncomeShare))
             LabeledContent("Covered learning history", value: "\(report.coveredDays) days with records")
             Text("Coverage ignores future income; investment accounts are excluded from liquid cash.")
-                .font(.caption2).foregroundStyle(.secondary)
+                .font(BFFont.caption2).foregroundStyle(.secondary)
         }
-        .font(.subheadline)
+        .font(BFFont.subheadline)
     }
 }

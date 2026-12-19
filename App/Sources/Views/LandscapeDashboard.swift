@@ -16,7 +16,7 @@ struct LandscapeDashboard: View {
                 }
             }
         }
-        .background(Color(.systemGroupedBackground))
+        .background(Brand.canvas)
     }
 
     private func dashboard(report: InsightReport, width: CGFloat) -> some View {
@@ -89,7 +89,7 @@ struct LandscapeDashboard: View {
             .simpleDateAxis(days: history.count + f.points.count)
             if let end = f.end {
                 Text("In \(f.points.count) days: \(Fmt.money(end.center, code: store.currency)) (range \(Fmt.money(end.lower, code: store.currency)) – \(Fmt.money(end.upper, code: store.currency)))")
-                    .font(.caption2).foregroundStyle(.secondary)
+                    .font(BFFont.caption2).foregroundStyle(.secondary)
             }
         } else {
             VStack { Spacer(); ProgressView("Running forecast…"); Spacer() }.frame(maxWidth: .infinity)
@@ -99,7 +99,7 @@ struct LandscapeDashboard: View {
     @ViewBuilder private func categoryChart(_ report: InsightReport) -> some View {
         let slices = report.categoriesThisMonth
         if slices.isEmpty {
-            Text("No spending yet this month.").font(.caption).foregroundStyle(.secondary)
+            Text("No spending yet this month.").font(BFFont.caption).foregroundStyle(.secondary)
         } else {
             RankedBars(items: report.categoriesThisMonth.map { .init(name: $0.group, value: $0.total) }, limit: 4) {
                 Fmt.compact($0, code: store.currency)
@@ -127,7 +127,7 @@ struct LandscapeDashboard: View {
 
     @ViewBuilder private func upcoming(_ r: FinancialReview) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            if r.upcoming.isEmpty { Text("Nothing scheduled.").font(.caption).foregroundStyle(.secondary) }
+            if r.upcoming.isEmpty { Text("Nothing scheduled.").font(BFFont.caption).foregroundStyle(.secondary) }
             ForEach(r.upcoming.prefix(6)) { u in
                 HStack {
                     Text(Fmt.day(u.day, style: .dateTime.month(.abbreviated).day())).foregroundStyle(.secondary).frame(width: 48, alignment: .leading)
@@ -136,14 +136,14 @@ struct LandscapeDashboard: View {
                     Text(Fmt.signedMoney(u.amount, code: store.currency)).monospacedDigit()
                         .foregroundStyle(u.amount >= 0 ? Brand.income : Brand.expense)
                 }
-                .font(.caption)
+                .font(BFFont.caption)
             }
             Spacer(minLength: 0)
             Divider()
             HStack {
-                Text("Liquid afterwards").font(.caption.weight(.medium))
+                Text("Liquid afterwards").font(BFFont.caption.weight(.medium))
                 Spacer()
-                Text(Fmt.money(r.liquidAfterUpcoming, code: store.currency)).font(.caption.weight(.semibold)).monospacedDigit()
+                Text(Fmt.money(r.liquidAfterUpcoming, code: store.currency)).font(BFFont.caption.weight(.semibold)).monospacedDigit()
             }
         }
     }
@@ -151,7 +151,7 @@ struct LandscapeDashboard: View {
     @ViewBuilder private var budgets: some View {
         let statuses = store.budgetStatuses().filter { $0.limit > 0 }
         VStack(alignment: .leading, spacing: 6) {
-            if statuses.isEmpty { Text("No budgets yet.").font(.caption).foregroundStyle(.secondary) }
+            if statuses.isEmpty { Text("No budgets yet.").font(BFFont.caption).foregroundStyle(.secondary) }
             ForEach(statuses.prefix(5)) { s in
                 VStack(alignment: .leading, spacing: 2) {
                     HStack {
@@ -159,7 +159,7 @@ struct LandscapeDashboard: View {
                         Spacer()
                         Text("\(Fmt.compact(s.spent)) / \(Fmt.compact(s.limit))").monospacedDigit()
                     }
-                    .font(.caption)
+                    .font(BFFont.caption)
                     ProgressView(value: min(1, s.spent / max(1, s.limit))).tint(s.projected > s.limit ? Brand.expense : Brand.teal)
                 }
             }
@@ -168,13 +168,13 @@ struct LandscapeDashboard: View {
 
     @ViewBuilder private func insights(_ r: FinancialReview) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            if r.insights.isEmpty { Text("Nothing unusual.").font(.caption).foregroundStyle(.secondary) }
+            if r.insights.isEmpty { Text("Nothing unusual.").font(BFFont.caption).foregroundStyle(.secondary) }
             ForEach(r.insights.prefix(4)) { i in
                 HStack(alignment: .top, spacing: 6) {
                     Circle().fill(color(i.severity)).frame(width: 7, height: 7).padding(.top, 5)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(i.title).font(.caption.weight(.medium))
-                        Text(i.detail).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+                        Text(i.title).font(BFFont.caption.weight(.medium))
+                        Text(i.detail).font(BFFont.caption2).foregroundStyle(.secondary).lineLimit(2)
                     }
                 }
             }
@@ -199,13 +199,13 @@ private struct Tile: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.caption).foregroundStyle(.secondary)
-            Text(value).font(.title3.bold().monospacedDigit()).foregroundStyle(tint).lineLimit(1).minimumScaleFactor(0.6)
-            Text(detail).font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
+            Text(title).font(BFFont.caption).foregroundStyle(.secondary)
+            Text(value).font(BFFont.title3.bold().monospacedDigit()).foregroundStyle(tint).lineLimit(1).minimumScaleFactor(0.6)
+            Text(detail).font(BFFont.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(Brand.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }
 
@@ -215,11 +215,11 @@ private struct Panel<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.subheadline.weight(.semibold))
+            Text(title).font(BFFont.subheadline.weight(.semibold))
             content
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .padding(12)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(Brand.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }

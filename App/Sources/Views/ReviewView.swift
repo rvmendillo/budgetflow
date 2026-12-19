@@ -29,13 +29,13 @@ struct ReviewView: View {
                         Circle().stroke(Color.secondary.opacity(0.2), lineWidth: 10)
                         Circle().trim(from: 0, to: r.score / 100).stroke(color(r.score), style: StrokeStyle(lineWidth: 10, lineCap: .round))
                             .rotationEffect(.degrees(-90))
-                        Text("\(Int(r.score.rounded()))").font(.title.bold().monospacedDigit())
+                        Text("\(Int(r.score.rounded()))").font(BFFont.title.bold().monospacedDigit())
                     }
                     .frame(width: 84, height: 84)
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(r.grade).font(.title3.bold())
+                        Text(r.grade).font(BFFont.title3.bold())
                         Text("Weighted from \(r.components.count) measures below. Tap one to see how it's calculated.")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(BFFont.caption).foregroundStyle(.secondary)
                     }
                 }
                 .padding(.vertical, 4)
@@ -45,15 +45,15 @@ struct ReviewView: View {
                 ForEach(r.components) { c in
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
-                            Text(c.title).font(.subheadline.weight(.medium))
+                            Text(c.title).font(BFFont.subheadline.weight(.medium))
                             Spacer()
-                            Text(format(c)).font(.subheadline.monospacedDigit())
+                            Text(format(c)).font(BFFont.subheadline.monospacedDigit())
                         }
                         ProgressView(value: c.score).tint(color(c.score * 100))
                         if expanded == c.key {
-                            Text("Score \(Int((c.score * 100).rounded()))/100 × weight \(Int(c.weight))").font(.caption.monospacedDigit())
-                            Text("Formula: \(c.formula)").font(.caption).foregroundStyle(.secondary)
-                            Text("Scale: \(c.target)").font(.caption).foregroundStyle(.secondary)
+                            Text("Score \(Int((c.score * 100).rounded()))/100 × weight \(Int(c.weight))").font(BFFont.caption.monospacedDigit())
+                            Text("Formula: \(c.formula)").font(BFFont.caption).foregroundStyle(.secondary)
+                            Text("Scale: \(c.target)").font(BFFont.caption).foregroundStyle(.secondary)
                         }
                     }
                     .contentShape(Rectangle())
@@ -62,7 +62,7 @@ struct ReviewView: View {
                 if !r.components.isEmpty {
                     let total = r.components.reduce(0) { $0 + $1.weight }
                     Text("Score = Σ(score × weight) ÷ \(Int(total)) × 100. Measures without enough data are left out and the rest re-weighted.")
-                        .font(.caption2).foregroundStyle(.secondary)
+                        .font(BFFont.caption2).foregroundStyle(.secondary)
                 }
             }
 
@@ -72,8 +72,8 @@ struct ReviewView: View {
                         HStack(alignment: .top, spacing: 10) {
                             Image(systemName: icon(i.severity)).foregroundStyle(tint(i.severity)).frame(width: 20)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(i.title).font(.subheadline.weight(.medium))
-                                Text(i.detail).font(.caption).foregroundStyle(.secondary)
+                                Text(i.title).font(BFFont.subheadline.weight(.medium))
+                                Text(i.detail).font(BFFont.caption).foregroundStyle(.secondary)
                             }
                         }
                     }
@@ -85,7 +85,7 @@ struct ReviewView: View {
                 LabeledContent("Liquid money", value: Fmt.money(report.liquid, code: code))
                 let lc = AnalyticsEngine.liquidCryptoDetail(store.snapshot)
                 if let why = lc.reason {
-                    LabeledContent("Stablecoins in emergency fund") { Text(why).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.trailing) }
+                    LabeledContent("Stablecoins in emergency fund") { Text(why).font(BFFont.caption).foregroundStyle(.secondary).multilineTextAlignment(.trailing) }
                 } else {
                     LabeledContent("Incl. stablecoins (" + lc.coins.keys.sorted().joined(separator: ", ") + ")", value: Fmt.money(lc.value, code: code))
                 }
@@ -111,9 +111,9 @@ struct ReviewView: View {
                             Spacer()
                             Text(Fmt.money(row.1, code: code)).monospacedDigit()
                             Text(Fmt.percent(s.share(row.1))).frame(width: 48, alignment: .trailing).monospacedDigit()
-                            if row.2 > 0 { Text("/ \(Fmt.percent(row.2))").font(.caption).foregroundStyle(.secondary) }
+                            if row.2 > 0 { Text("/ \(Fmt.percent(row.2))").font(BFFont.caption).foregroundStyle(.secondary) }
                         }
-                        .font(.subheadline)
+                        .font(BFFont.subheadline)
                     }
                 } header: {
                     Text("Needs · wants · savings")
@@ -126,10 +126,10 @@ struct ReviewView: View {
                 Section {
                     ForEach(r.movers) { m in
                         HStack {
-                            Text(m.group).font(.subheadline)
+                            Text(m.group).font(BFFont.subheadline)
                             Spacer()
-                            Text(Fmt.money(m.current, code: code)).font(.subheadline.monospacedDigit())
-                            Text(Fmt.signedMoney(m.delta, code: code)).font(.caption.monospacedDigit())
+                            Text(Fmt.money(m.current, code: code)).font(BFFont.subheadline.monospacedDigit())
+                            Text(Fmt.signedMoney(m.delta, code: code)).font(BFFont.caption.monospacedDigit())
                                 .foregroundStyle(m.delta > 0 ? Brand.expense : Brand.income).frame(width: 90, alignment: .trailing)
                         }
                     }
@@ -142,16 +142,16 @@ struct ReviewView: View {
 
             Section {
                 if r.upcoming.isEmpty {
-                    Text("Nothing scheduled or expected.").font(.footnote).foregroundStyle(.secondary)
+                    Text("Nothing scheduled or expected.").font(BFFont.footnote).foregroundStyle(.secondary)
                 }
                 ForEach(r.upcoming) { u in
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(u.name).font(.subheadline)
-                            Text("\(Fmt.day(u.day)) · \(u.source)").font(.caption).foregroundStyle(.secondary)
+                            Text(u.name).font(BFFont.subheadline)
+                            Text("\(Fmt.day(u.day)) · \(u.source)").font(BFFont.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
-                        Text(Fmt.signedMoney(u.amount, code: code)).font(.subheadline.monospacedDigit())
+                        Text(Fmt.signedMoney(u.amount, code: code)).font(BFFont.subheadline.monospacedDigit())
                             .foregroundStyle(u.amount >= 0 ? Brand.income : Brand.expense)
                     }
                 }
@@ -168,11 +168,11 @@ struct ReviewView: View {
                     ForEach(r.subscriptions.prefix(12)) { s in
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(s.title).font(.subheadline)
-                                Text(s.cadence.title).font(.caption).foregroundStyle(.secondary)
+                                Text(s.title).font(BFFont.subheadline)
+                                Text(s.cadence.title).font(BFFont.caption).foregroundStyle(.secondary)
                             }
                             Spacer()
-                            Text(Fmt.money(abs(s.monthlyEquivalent), code: code) + "/mo").font(.subheadline.monospacedDigit())
+                            Text(Fmt.money(abs(s.monthlyEquivalent), code: code) + "/mo").font(BFFont.subheadline.monospacedDigit())
                         }
                     }
                     LabeledContent("Total per month", value: Fmt.money(r.subscriptionsMonthly, code: code)).bold()

@@ -33,6 +33,14 @@ final class BudgetFlowUITests: XCTestCase {
         snap(app, "03-records")
 
         app.tabBars.buttons["Insights"].tap()
+        XCTAssertTrue(app.staticTexts["reportVerdict"].waitForExistence(timeout: 30), "Insights opens on the money report")
+        snap(app, "04-report")
+        app.descendants(matching: .any)["headline.income"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["What it means"].waitForExistence(timeout: 10), "tapping a number explains it")
+        snap(app, "04a-explain")
+        app.buttons["Done"].tap()
+
+        app.segmentedControls["insightsPicker"].buttons["Overview"].tap()
         XCTAssertTrue(app.staticTexts["Where your money flows"].waitForExistence(timeout: 20))
         snap(app, "04-insights")
 

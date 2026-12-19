@@ -38,7 +38,7 @@ struct RecordsView: View {
                     }
                     let total = rows.reduce(0.0) { $0 + $1.refValue }
                     LabeledContent("\(rows.count) records", value: Fmt.signedMoney(total, code: store.currency))
-                        .font(.footnote)
+                        .font(BFFont.footnote)
                 }
                 ForEach(groupedByDay(Array(rows.prefix(limit))), id: \.day) { group in
                     Section(Fmt.day(group.day, style: .dateTime.weekday(.wide).month(.abbreviated).day().year())) {
@@ -140,21 +140,21 @@ struct TransactionRow: View {
                 Image(systemName: symbol(t)).foregroundStyle(color(t))
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(t.payee.isEmpty ? t.category : t.payee).font(.subheadline.weight(.medium)).lineLimit(1)
+                Text(t.payee.isEmpty ? t.category : t.payee).font(BFFont.subheadline.weight(.medium)).lineLimit(1)
                 HStack(spacing: 4) {
                     Text(store.snapshot.account(id: t.accountID)?.name ?? "")
                     if !t.note.isEmpty { Text("· \(t.note)").lineLimit(1) }
                 }
-                .font(.caption).foregroundStyle(.secondary)
+                .font(BFFont.caption).foregroundStyle(.secondary)
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 2) {
                 Text(Fmt.signedMoney(t.nativeValue, code: t.currency) )
-                    .font(.subheadline.weight(.semibold))
+                    .font(BFFont.subheadline.weight(.semibold))
                     .foregroundStyle(t.flowClass == .income ? Brand.income : (t.isTransfer ? .secondary : .primary))
                 if t.isPending { Pill(text: "Pending", color: Brand.warning) }
-                else if t.flowClass == .externalTransfer { Text("Transfer").font(.caption2).foregroundStyle(.secondary) }
-                else if t.fxWarning { Text("Check rate").font(.caption2).foregroundStyle(Brand.warning) }
+                else if t.flowClass == .externalTransfer { Text("Transfer").font(BFFont.caption2).foregroundStyle(.secondary) }
+                else if t.fxWarning { Text("Check rate").font(BFFont.caption2).foregroundStyle(Brand.warning) }
             }
         }
         .contentShape(Rectangle())
@@ -235,13 +235,13 @@ struct RecordEditorView: View {
                 if isWallet {
                     Section {
                         Text(store.walletCan("records.update") ? "Changes are saved to Wallet too." : "This record comes from Wallet; edits here are replaced on the next sync.")
-                            .font(.footnote).foregroundStyle(.secondary)
+                            .font(BFFont.footnote).foregroundStyle(.secondary)
                     }
                 }
                 if transaction.source == .walletCSV {
                     Section {
                         Text("Edits are kept until you import a newer Wallet export; the export's values win for category, note and payee.")
-                            .font(.footnote).foregroundStyle(.secondary)
+                            .font(BFFont.footnote).foregroundStyle(.secondary)
                     }
                 }
                 DeleteSection(title: "Delete record",

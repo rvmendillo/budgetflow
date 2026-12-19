@@ -44,10 +44,10 @@ struct PlanView: View {
                         HStack {
                             VStack(alignment: .leading) {
                                 HStack(spacing: 4) {
-                                    Text(p.name).font(.subheadline)
+                                    Text(p.name).font(BFFont.subheadline)
                                     if p.walletID != nil { Pill(text: "Wallet", color: Brand.teal) }
                                 }
-                                Text("\(p.recurrence.title) from \(p.start.iso)").font(.caption).foregroundStyle(.secondary)
+                                Text("\(p.recurrence.title) from \(p.start.iso)").font(BFFont.caption).foregroundStyle(.secondary)
                             }
                             Spacer()
                             Text(Fmt.signedMoney(p.amount.doubleValue, code: store.currency))
@@ -93,10 +93,10 @@ struct BudgetRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text(status.budget.name).font(.subheadline.weight(.medium))
+                Text(status.budget.name).font(BFFont.subheadline.weight(.medium))
                 if status.budget.walletID != nil { Pill(text: "Wallet", color: Brand.teal) }
                 Spacer()
-                Text("\(Fmt.money(status.spent, code: store.currency)) / \(Fmt.money(status.limit, code: store.currency))").font(.subheadline)
+                Text("\(Fmt.money(status.spent, code: store.currency)) / \(Fmt.money(status.limit, code: store.currency))").font(BFFont.subheadline)
             }
             ProgressView(value: min(1, status.usage)).tint(status.projectedUsage > 1 ? Brand.expense : Brand.teal)
             HStack {
@@ -105,12 +105,12 @@ struct BudgetRow: View {
                 Text("Projected \(Fmt.money(status.projected, code: store.currency))")
                     .foregroundStyle(status.projectedUsage > 1 ? Brand.expense : .secondary)
             }
-            .font(.caption).foregroundStyle(.secondary)
+            .font(BFFont.caption).foregroundStyle(.secondary)
             if let w = status.budget.walletSpent {
-                Text("Wallet app shows \(Fmt.money(w.doubleValue, code: store.currency)) spent this period.").font(.caption2).foregroundStyle(.secondary)
+                Text("Wallet app shows \(Fmt.money(w.doubleValue, code: store.currency)) spent this period.").font(BFFont.caption2).foregroundStyle(.secondary)
             }
             if let allowance = status.dailyAllowance {
-                Text("You can spend \(Fmt.money(allowance, code: store.currency)) a day for the rest of the period.").font(.caption2).foregroundStyle(.secondary)
+                Text("You can spend \(Fmt.money(allowance, code: store.currency)) a day for the rest of the period.").font(BFFont.caption2).foregroundStyle(.secondary)
             }
         }
     }
@@ -124,7 +124,7 @@ struct GoalRow: View {
         let projection = store.forecast?.goals.first { $0.goalID == goal.id }
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text(goal.name).font(.subheadline.weight(.medium))
+                Text(goal.name).font(BFFont.subheadline.weight(.medium))
                 if goal.walletID != nil { Pill(text: goal.walletState == "reached" ? "Reached" : "Wallet", color: Brand.teal) }
                 Spacer()
                 Text(Fmt.money(goal.target.doubleValue, code: store.currency))
@@ -132,7 +132,7 @@ struct GoalRow: View {
             if let p = projection {
                 ProgressView(value: max(0, min(1, p.current / max(1, p.target)))).tint(Brand.teal)
                 Text(p.expectedDay.map { $0 <= (store.forecast?.origin ?? 0) ? "Reached" : "Expected \(Fmt.day($0))" } ?? "Not reached within the forecast horizon")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(BFFont.caption).foregroundStyle(.secondary)
             }
         }
     }
@@ -158,7 +158,7 @@ struct BudgetEditor: View {
                     Text(store.canEditWalletBudgets
                          ? "This budget lives in Wallet. Saving sends the new name and limit to Wallet (period and categories are changed in the Wallet app)."
                          : "This budget lives in Wallet and your token can only read it. Enable budgets.update at web.budgetbakers.com/settings/mcp-server to edit it here.")
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(BFFont.footnote).foregroundStyle(.secondary)
                 } else {
                 if store.walletCan("budgets.create") && !store.snapshot.budgets.contains(where: { $0.id == budget.id }) {
                     Toggle("Create in Wallet", isOn: $inWallet)

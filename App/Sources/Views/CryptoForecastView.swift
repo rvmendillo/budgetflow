@@ -10,7 +10,7 @@ struct CryptoForecastView: View {
         ScrollView {
             CryptoForecastContent().padding()
         }
-        .background(Color(.systemGroupedBackground))
+        .background(Brand.canvas)
         .navigationTitle("Crypto forecast")
         .refreshable { store.runCryptoForecast(refresh: true) }
     }
@@ -34,7 +34,7 @@ struct CryptoForecastContent: View {
                     Text(store.cryptoTrend == .none
                          ? "Prices swing as much as they did over the past year, with no built-in rise or fall."
                          : "Each coin keeps its past-year average move (capped at +150% / −60% a year). Past returns rarely repeat.")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(BFFont.caption).foregroundStyle(.secondary)
                 }
                 if let r = store.cryptoForecast {
                     BandCard(title: "Binance portfolio", icon: "bitcoinsign.circle", points: r.points, compare: nil,
@@ -45,12 +45,12 @@ struct CryptoForecastContent: View {
                     }
                     CoinStatsCard(result: r)
                     ForEach(r.warnings + [store.cryptoForecastError].compactMap { $0 }, id: \.self) { w in
-                        Label(w, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Brand.warning)
+                        Label(w, systemImage: "exclamationmark.triangle").font(BFFont.footnote).foregroundStyle(Brand.warning)
                     }
                     Text("Method: \(r.paths) simulated paths that replay real 5-day stretches of the past year's daily Binance prices, using the same days for every coin so coins move together as they did. Stablecoins stay at 1 USDT.")
-                        .font(.caption2).foregroundStyle(.secondary)
+                        .font(BFFont.caption2).foregroundStyle(.secondary)
                 } else if store.cryptoForecastRunning {
-                    BFCard { HStack { ProgressView(); Text("Loading Binance prices and simulating…").font(.callout) } }
+                    BFCard { HStack { ProgressView(); Text("Loading Binance prices and simulating…").font(BFFont.callout) } }
                 } else {
                     ContentUnavailableView("No crypto holdings", systemImage: "bitcoinsign.circle",
                                            description: Text("Sync Binance or add coins in Crypto first."))
@@ -79,15 +79,15 @@ private struct BandCard: View {
             if let first = points.first, let last = points.last {
                 HStack(alignment: .firstTextBaseline) {
                     VStack(alignment: .leading) {
-                        Text("Today").font(.caption).foregroundStyle(.secondary)
-                        Text(Fmt.money(first.p50, code: store.currency)).font(.headline)
+                        Text("Today").font(BFFont.caption).foregroundStyle(.secondary)
+                        Text(Fmt.money(first.p50, code: store.currency)).font(BFFont.headline)
                     }
                     Spacer()
                     VStack(alignment: .trailing) {
-                        Text("In \(last.day) days").font(.caption).foregroundStyle(.secondary)
-                        Text(Fmt.money(last.p50, code: store.currency)).font(.headline)
+                        Text("In \(last.day) days").font(BFFont.caption).foregroundStyle(.secondary)
+                        Text(Fmt.money(last.p50, code: store.currency)).font(BFFont.headline)
                         Text("\(Fmt.compact(last.p10, code: store.currency)) – \(Fmt.compact(last.p90, code: store.currency))")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(BFFont.caption).foregroundStyle(.secondary)
                     }
                 }
             }
@@ -111,7 +111,7 @@ private struct BandCard: View {
             .simpleMoneyAxis(code: store.currency)
             .simpleDateAxis(days: points.count)
             .frame(height: 220)
-            Text(note).font(.caption2).foregroundStyle(.secondary)
+            Text(note).font(BFFont.caption2).foregroundStyle(.secondary)
         }
     }
 }
@@ -128,18 +128,18 @@ private struct CoinStatsCard: View {
             ForEach(result.coins) { c in
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
-                        Text(c.asset).font(.subheadline.weight(.semibold))
-                        Text(String(format: "%g", c.quantity)).font(.caption).foregroundStyle(.secondary)
+                        Text(c.asset).font(BFFont.subheadline.weight(.semibold))
+                        Text(String(format: "%g", c.quantity)).font(BFFont.caption).foregroundStyle(.secondary)
                         Spacer()
-                        Text(Fmt.money(c.value, code: store.currency)).font(.subheadline)
+                        Text(Fmt.money(c.value, code: store.currency)).font(BFFont.subheadline)
                     }
                     if BinanceClient.stablecoins.contains(c.asset) {
-                        Text("Stablecoin: held at 1 USDT").font(.caption).foregroundStyle(.secondary)
+                        Text("Stablecoin: held at 1 USDT").font(BFFont.caption).foregroundStyle(.secondary)
                     } else if c.return30 != nil || c.volatility != nil {
                         Text("30d \(pct(c.return30)) · 90d \(pct(c.return90)) · 1y \(pct(c.return365))")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(BFFont.caption).foregroundStyle(.secondary)
                         Text("Volatility \(c.volatility.map { "\(Int(($0 * 100).rounded()))%/yr" } ?? "–") · Max drop \(c.maxDrawdown.map { "\(Int(($0 * 100).rounded()))%" } ?? "–") · Bad month (95%) \(c.monthVaR95.map { "−\(Int(($0 * 100).rounded()))%" } ?? "–")")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(BFFont.caption).foregroundStyle(.secondary)
                     }
                 }
                 if c.id != result.coins.last?.id { Divider() }

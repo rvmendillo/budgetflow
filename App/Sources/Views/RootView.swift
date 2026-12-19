@@ -52,7 +52,7 @@ struct RootView: View {
             if let message = store.busyMessage {
                 VStack(spacing: 12) {
                     ProgressView()
-                    Text(message).font(.callout.weight(.medium))
+                    Text(message).font(BFFont.callout.weight(.medium))
                 }
                 .padding(24)
                 .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -80,8 +80,8 @@ struct BannerView: View {
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: icon).foregroundStyle(color)
-            Text(banner.message).font(.callout).frame(maxWidth: .infinity, alignment: .leading)
-            Button(action: dismiss) { Image(systemName: "xmark").font(.caption.weight(.bold)) }
+            Text(banner.message).font(BFFont.callout).frame(maxWidth: .infinity, alignment: .leading)
+            Button(action: dismiss) { Image(systemName: "xmark").font(BFFont.caption.weight(.bold)) }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Dismiss notification")
         }

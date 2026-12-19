@@ -31,6 +31,6 @@ struct KeychainSecureField: View {
 struct KeychainAutoFillHint: View {
     var body: some View {
         Label("Tap the key, then Passwords above the keyboard to fill from iCloud Keychain with Face ID.", systemImage: "key.icloud")
-            .font(.caption).foregroundStyle(.secondary)
+            .font(BFFont.caption).foregroundStyle(.secondary)
     }
 }

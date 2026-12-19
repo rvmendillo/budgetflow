@@ -74,7 +74,7 @@ struct ElementBrandRow: View {
                 .fill(LinearGradient(colors: [ElementPalette.navy, ElementPalette.teal], startPoint: .topLeading, endPoint: .bottomTrailing))
                 .frame(width: 14, height: 14)
                 .overlay(Image(systemName: "waveform.path").font(.system(size: 8, weight: .bold)).foregroundStyle(ElementPalette.mint))
-            Text("BudgetFlow").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
+            Text("BudgetFlow").font(BFFont.caption2.weight(.bold)).foregroundStyle(.secondary)
         }
     }
 }
@@ -90,11 +90,11 @@ struct ElementView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
-                Text(element.title).font(.caption.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
+                Text(element.title).font(BFFont.caption.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
                 Spacer(minLength: 4)
                 if let c = ElementFormat.change(result.change) {
                     let good = (result.change ?? 0) >= 0 ? element.higherIsBetter : !element.higherIsBetter
-                    Text(c).font(.caption2.weight(.semibold)).foregroundStyle(good ? ElementPalette.income : ElementPalette.expense)
+                    Text(c).font(BFFont.caption2.weight(.semibold)).foregroundStyle(good ? ElementPalette.income : ElementPalette.expense)
                 }
             }
             switch element.style {
@@ -109,7 +109,7 @@ struct ElementView: View {
 
     private var header: some View {
         Text(ElementFormat.value(result.value, unit: result.unit, code: currency, compact: true))
-            .font(.headline.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.6)
+            .font(BFFont.headline.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.6)
     }
 
     private var number: some View {
@@ -119,7 +119,7 @@ struct ElementView: View {
                 .foregroundStyle(element.tint)
                 .lineLimit(1).minimumScaleFactor(0.5)
             if !result.caption.isEmpty {
-                Text(result.caption).font(.caption2).foregroundStyle(.secondary).lineLimit(compact ? 2 : 1)
+                Text(result.caption).font(BFFont.caption2).foregroundStyle(.secondary).lineLimit(compact ? 2 : 1)
             }
             if let p = result.progress(target: element.target) {
                 ProgressView(value: p).tint(element.tint)
@@ -135,13 +135,13 @@ struct ElementView: View {
                 Circle().stroke(element.tint.opacity(0.2), lineWidth: 8)
                 Circle().trim(from: 0, to: p).stroke(element.tint, style: StrokeStyle(lineWidth: 8, lineCap: .round)).rotationEffect(.degrees(-90))
                 Text(ElementFormat.value(result.value, unit: result.unit, code: currency, compact: true))
-                    .font(.caption.bold().monospacedDigit()).lineLimit(1).minimumScaleFactor(0.5).padding(6)
+                    .font(BFFont.caption.bold().monospacedDigit()).lineLimit(1).minimumScaleFactor(0.5).padding(6)
             }
             .frame(width: compact ? 70 : 80, height: compact ? 70 : 80)
             if !compact {
                 VStack(alignment: .leading, spacing: 2) {
-                    if let t = element.target { Text("Target " + ElementFormat.value(t, unit: result.unit, code: currency)).font(.caption) }
-                    Text(result.caption).font(.caption2).foregroundStyle(.secondary)
+                    if let t = element.target { Text("Target " + ElementFormat.value(t, unit: result.unit, code: currency)).font(BFFont.caption) }
+                    Text(result.caption).font(BFFont.caption2).foregroundStyle(.secondary)
                 }
             }
             Spacer(minLength: 0)
@@ -173,7 +173,7 @@ struct ElementView: View {
                             Spacer()
                             Text(ElementFormat.value(p.value, unit: result.unit, code: currency, compact: true)).monospacedDigit()
                         }
-                        .font(.caption2)
+                        .font(BFFont.caption2)
                         GeometryReader { g in
                             Capsule().fill(element.tint).frame(width: max(2, g.size.width * abs(p.value) / max(top, 1)))
                         }
@@ -198,7 +198,7 @@ struct ElementView: View {
             .chartXAxis(.hidden)
             .chartYAxis(.hidden)
             if !compact, let f = result.points.first, let l = result.points.last {
-                HStack { Text(f.label); Spacer(); Text(l.label) }.font(.caption2).foregroundStyle(.secondary)
+                HStack { Text(f.label); Spacer(); Text(l.label) }.font(BFFont.caption2).foregroundStyle(.secondary)
             }
         }
     }
@@ -208,12 +208,12 @@ struct ElementView: View {
             VStack(alignment: .leading, spacing: compact ? 2 : 4) {
                 ForEach(Array(shown.enumerated()), id: \.offset) { i, p in
                     HStack {
-                        Text("\(i + 1)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary).frame(width: 14, alignment: .leading)
+                        Text("\(i + 1)").font(BFFont.caption2.monospacedDigit()).foregroundStyle(.secondary).frame(width: 14, alignment: .leading)
                         Text(p.label).lineLimit(1)
                         Spacer()
                         Text(ElementFormat.value(p.value, unit: result.unit, code: currency, compact: true)).monospacedDigit()
                     }
-                    .font(.caption)
+                    .font(BFFont.caption)
                 }
                 Spacer(minLength: 0)
             }
@@ -221,6 +221,6 @@ struct ElementView: View {
     }
 
     private var empty: some View {
-        Text("No records match.").font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+        Text("No records match.").font(BFFont.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

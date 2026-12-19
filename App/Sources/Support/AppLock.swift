@@ -161,7 +161,7 @@ struct LockScreen: View {
             if lock.isLocked {
                 VStack(spacing: 18) {
                     BrandMark(size: 72)
-                    Text("BudgetFlow is locked").font(.title3.weight(.semibold))
+                    Text("BudgetFlow is locked").font(BFFont.title3.weight(.semibold))
                     Button {
                         Task { await lock.unlock() }
                     } label: {
@@ -171,7 +171,7 @@ struct LockScreen: View {
                     .controlSize(.large)
                     if lock.hasPassword { PasswordLogin(lock: lock) }
                     if let e = lock.lastError {
-                        Text(e).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.horizontal)
+                        Text(e).font(BFFont.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.horizontal)
                     }
                 }
             } else {
@@ -189,7 +189,7 @@ private struct PasswordLogin: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            HStack { Rectangle().frame(height: 1).opacity(0.2); Text("or").font(.caption).foregroundStyle(.secondary); Rectangle().frame(height: 1).opacity(0.2) }
+            HStack { Rectangle().frame(height: 1).opacity(0.2); Text("or").font(BFFont.caption).foregroundStyle(.secondary); Rectangle().frame(height: 1).opacity(0.2) }
                 .frame(width: 220)
             TextField("Username", text: .constant("BudgetFlow"))
                 .textContentType(.username).frame(width: 0, height: 0).opacity(0)
@@ -251,7 +251,7 @@ struct KeychainModePicker: View {
         } label: {
             Label("Saved keys", systemImage: "key.fill")
         }
-        Text(detail).font(.caption).foregroundStyle(.secondary)
+        Text(detail).font(BFFont.caption).foregroundStyle(.secondary)
     }
 
     private var detail: String {

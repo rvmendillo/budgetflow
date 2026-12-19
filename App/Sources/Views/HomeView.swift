@@ -17,6 +17,10 @@ struct HomeView: View {
                     BrandHeader(subtitle: subtitle)
                     if store.hasData {
                         NetWorthCard()
+                        ReportTeaser(open: {
+                            UserDefaults.standard.set("Report", forKey: "insightsPage")
+                            selectTab(.insights)
+                        })
                         NeedsAttentionCard()
                         if sections.contains("accounts") { AccountStrip() }
                         HomeDashboard()
@@ -38,7 +42,7 @@ struct HomeView: View {
                 }
                 .padding()
             }
-            .background(Color(.systemGroupedBackground))
+            .background(Brand.canvas)
             .toolbar(.hidden, for: .navigationBar)
             .sheet(isPresented: $customizingHome) { HomeSectionsEditor() }
             .sheet(isPresented: $showPicker) {
@@ -65,9 +69,9 @@ struct EmptyLedgerCard: View {
     var body: some View {
         BFCard {
             VStack(alignment: .leading, spacing: 14) {
-                Text(Brand.subtitle).font(.title3.weight(.semibold))
+                Text(Brand.subtitle).font(BFFont.title3.weight(.semibold))
                 Text("Import your Wallet by BudgetBakers export (Records → Export → CSV) or any bank CSV. BudgetFlow keeps a private local copy of every file and never sends your data anywhere.")
-                    .font(.callout).foregroundStyle(.secondary)
+                    .font(BFFont.callout).foregroundStyle(.secondary)
                 Button(action: importAction) {
                     Label("Import Wallet CSV", systemImage: "square.and.arrow.down")
                         .frame(maxWidth: .infinity)
@@ -81,7 +85,7 @@ struct EmptyLedgerCard: View {
                 .buttonStyle(.bordered)
                 .accessibilityIdentifier("sampleButton")
                 Text("You can also share a CSV to BudgetFlow from Files, Mail or Wallet, or drop it in Files › On My iPhone › BudgetFlow › Drop CSV here.")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(BFFont.footnote).foregroundStyle(.secondary)
             }
         }
     }
@@ -92,32 +96,64 @@ struct NetWorthCard: View {
 
     var body: some View {
         let r = store.report
-        VStack(alignment: .leading, spacing: 10) {
-            Text("YOUR MONEY").font(.caption.weight(.bold)).foregroundStyle(.white.opacity(0.7))
-            Text(Fmt.money(r?.netWorth ?? 0, code: store.currency))
-                .font(.system(size: 36, weight: .bold, design: .rounded))
-                .foregroundStyle(.white)
+        let sym = PlainFormat.symbol(for: store.currency)
+        let nw = r?.netWorth ?? 0, liquid = r?.liquid ?? 0
+        let net30 = (r?.last30Income ?? 0) - (r?.last30Expense ?? 0)
+        BFCard(padding: 20) {
+            HStack {
+                Text("NET WORTH").font(BFFont.label).tracking(1.2).foregroundStyle(.secondary)
+                Spacer()
+                BrandMark(size: 22, showsBackground: false)
+            }
+            Text(Fmt.money(nw, code: store.currency))
+                .font(BFFont.number(40))
+                .foregroundStyle(Brand.navy.opacity(0.95))
                 .contentTransition(.numericText())
                 .accessibilityIdentifier("netWorth")
-            HStack(spacing: 18) {
-                metric("Liquid", r?.liquid ?? 0)
-                metric("Last 30 days", (r?.last30Income ?? 0) - (r?.last30Expense ?? 0))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Saving").font(.caption).foregroundStyle(.white.opacity(0.7))
-                    Text(Fmt.percent(r?.last30SavingsRate)).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
-                }
+                .explainable(NumberGlossary.explain("netWorth", value: nw, display: Fmt.money(nw, code: store.currency),
+                    how: "Sum of every account balance: \(PlainFormat.money(liquid, symbol: sym)) ready cash, plus investments and crypto, minus \(PlainFormat.money(r?.debt ?? 0, symbol: sym)) in cards and loans.",
+                    status: net30 >= 0 ? "It grew by \(PlainFormat.money(net30, symbol: sym)) from your income in the last 30 days." : "Your spending was higher than income in the last 30 days."))
+            Rectangle().fill(Brand.ribbonGradient).frame(width: 44, height: 2).clipShape(Capsule())
+            HStack(alignment: .top, spacing: 12) {
+                StatTile(label: "Ready cash", value: Fmt.money(liquid, code: store.currency))
+                    .explainable(NumberGlossary.explain("liquid", value: liquid, display: Fmt.money(liquid, code: store.currency),
+                        how: "Cash, bank, e-wallet and savings balances, plus stablecoins counted as savings.",
+                        status: (r?.runway.days).map { "That lasts about \(Int($0)) days at your usual spending." } ?? "Add spending records to see how long it lasts."))
+                StatTile(label: "Last 30 days", value: Fmt.money(net30, code: store.currency))
+                    .explainable(NumberGlossary.explain("saved", value: net30, display: Fmt.money(net30, code: store.currency),
+                        how: "\(PlainFormat.money(r?.last30Income ?? 0, symbol: sym)) in − \(PlainFormat.money(r?.last30Expense ?? 0, symbol: sym)) out over the last 30 days.",
+                        status: net30 >= 0 ? "You kept money." : "You spent more than came in."))
+                StatTile(label: "Saving", value: Fmt.percent(r?.last30SavingsRate))
+                    .explainable(NumberGlossary.explain("savingsRate", value: r?.last30SavingsRate ?? 0, display: Fmt.percent(r?.last30SavingsRate),
+                        how: "(money in − money out) ÷ money in, over the last 30 days.",
+                        status: (r?.last30SavingsRate ?? 0) >= 0.2 ? "Great." : (r?.last30SavingsRate ?? 0) >= 0.1 ? "Good start." : "Below the 10% starting goal."))
             }
         }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Brand.heroGradient, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(alignment: .topTrailing) { BrandMark(size: 34, showsBackground: false).padding(14).opacity(0.9) }
     }
+}
 
-    private func metric(_ title: String, _ value: Double) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.caption).foregroundStyle(.white.opacity(0.7))
-            Text(Fmt.money(value, code: store.currency)).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+/// Home card that opens the plain-language report.
+struct ReportTeaser: View {
+    @EnvironmentObject private var store: FinanceStore
+    var open: () -> Void
+
+    var body: some View {
+        if let r = store.moneyReport(.thisMonth), !r.allFindings.isEmpty {
+            Button(action: open) {
+                BFCard {
+                    HStack {
+                        SectionTitle(title: "Your money report", systemImage: "doc.text.magnifyingglass")
+                        Spacer()
+                        Image(systemName: "chevron.right").fontWeight(.light).foregroundStyle(.tertiary)
+                    }
+                    Text(r.verdict).font(BFFont.callout).foregroundStyle(.primary).multilineTextAlignment(.leading)
+                    if let a = r.actions.first {
+                        Label(a.title, systemImage: "lightbulb").font(BFFont.footnote).foregroundStyle(Brand.deepTeal)
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("reportTeaser")
         }
     }
 }
@@ -137,13 +173,13 @@ struct AccountStrip: View {
                                 Image(systemName: a.kind.symbolName).foregroundStyle(Brand.teal)
                                 if a.reconciliation?.source == .bank { Pill(text: "Live", color: Brand.income) }
                             }
-                            Text(a.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                            Text(a.name).font(BFFont.subheadline.weight(.semibold)).lineLimit(1)
                             Text(Fmt.money((native[a.id] ?? 0).doubleValue, code: a.currency))
-                                .font(.callout).foregroundStyle((balances[a.id] ?? 0) < 0 ? Brand.expense : .primary)
+                                .font(BFFont.callout).foregroundStyle((balances[a.id] ?? 0) < 0 ? Brand.expense : .primary)
                         }
                         .padding(12)
                         .frame(width: 150, alignment: .leading)
-                        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .background(Brand.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     }
                     .buttonStyle(.plain)
                 }
@@ -166,13 +202,13 @@ struct MonthCard: View {
                 stat("Spending", report.last30Expense, Brand.expense)
                 Spacer()
                 VStack(alignment: .trailing, spacing: 2) {
-                    Text("Savings rate").font(.caption).foregroundStyle(.secondary)
-                    Text(Fmt.percent(report.last30SavingsRate)).font(.headline)
+                    Text("Savings rate").font(BFFont.caption).foregroundStyle(.secondary)
+                    Text(Fmt.percent(report.last30SavingsRate)).font(BFFont.headline)
                 }
             }
             if let change = report.spendingChange {
                 Text(String(format: "Spending %+.1f%% versus the previous 30 days", change * 100))
-                    .font(.footnote).foregroundStyle(change > 0 ? Brand.expense : Brand.income)
+                    .font(BFFont.footnote).foregroundStyle(change > 0 ? Brand.expense : Brand.income)
             }
             let recent = report.savingsRate.suffix(90).filter { $0.rolling30 != nil }
             if recent.count > 5 {
@@ -185,15 +221,15 @@ struct MonthCard: View {
                 .chartYAxis { AxisMarks(format: Fmt.percentAxis) }
                 .chartXAxis(.hidden)
                 .frame(height: 70)
-                Text("Savings rate recalculated every day (last 30 days of spending vs. pay spread over its month)").font(.caption2).foregroundStyle(.secondary)
+                Text("Savings rate recalculated every day (last 30 days of spending vs. pay spread over its month)").font(BFFont.caption2).foregroundStyle(.secondary)
             }
         }
     }
 
     private func stat(_ title: String, _ value: Double, _ color: Color) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.caption).foregroundStyle(.secondary)
-            Text(Fmt.money(value, code: store.currency)).font(.headline).foregroundStyle(color)
+            Text(title).font(BFFont.caption).foregroundStyle(.secondary)
+            Text(Fmt.money(value, code: store.currency)).font(BFFont.headline).foregroundStyle(color)
         }
     }
 }
@@ -213,12 +249,12 @@ struct ForecastTeaser: View {
                 }
                 if let f = store.forecast, let end = f.end {
                     HStack(alignment: .firstTextBaseline) {
-                        Text(Fmt.money(end.center, code: store.currency)).font(.title2.weight(.bold))
+                        Text(Fmt.money(end.center, code: store.currency)).font(BFFont.title2.weight(.bold))
                         Text(Fmt.signedMoney(end.center - f.startBalance, code: store.currency))
-                            .font(.subheadline).foregroundStyle(end.center >= f.startBalance ? Brand.income : Brand.expense)
+                            .font(BFFont.subheadline).foregroundStyle(end.center >= f.startBalance ? Brand.income : Brand.expense)
                     }
                     Text("Likely range \(Fmt.money(end.lower, code: store.currency)) – \(Fmt.money(end.upper, code: store.currency)) on \(Fmt.day(end.day))")
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(BFFont.footnote).foregroundStyle(.secondary)
                     Chart {
                         ForEach(f.points.filter { $0.day % max(1, f.points.count / 60) == 0 || $0.day == end.day }) { p in
                             AreaMark(x: .value("Day", p.day.chartDate), yStart: .value("Low", p.lower), yEnd: .value("High", p.upper))
@@ -231,7 +267,7 @@ struct ForecastTeaser: View {
                     .chartYAxis(.hidden)
                     .frame(height: 80)
                 } else {
-                    Text("Crunching your cash-flow patterns…").font(.callout).foregroundStyle(.secondary)
+                    Text("Crunching your cash-flow patterns…").font(BFFont.callout).foregroundStyle(.secondary)
                 }
             }
         }
@@ -265,7 +301,7 @@ struct RecentRecords: View {
             HStack {
                 SectionTitle(title: "Recent records", systemImage: "clock")
                 Spacer()
-                Button("See all", action: open).font(.callout)
+                Button("See all", action: open).font(BFFont.callout)
             }
             ForEach(store.snapshot.transactions.prefix(3)) { t in
                 TransactionRow(transaction: t)
@@ -286,11 +322,11 @@ struct ReviewTeaser: View {
             BFCard {
                 HStack {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Financial health").font(.headline)
-                        Text("\(Int(r.score.rounded()))/100 · \(r.grade)").font(.title3.bold())
+                        Text("Financial health").font(BFFont.headline)
+                        Text("\(Int(r.score.rounded()))/100 · \(r.grade)").font(BFFont.title3.bold())
                             .foregroundStyle(r.score >= 70 ? Brand.income : r.score >= 45 ? Brand.warning : Brand.expense)
                         if let top = r.insights.first {
-                            Text(top.title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            Text(top.title).font(BFFont.caption).foregroundStyle(.secondary).lineLimit(1)
                         }
                     }
                     Spacer()
@@ -345,10 +381,10 @@ struct NeedsAttentionCard: View {
         BFCard {
             SectionTitle(title: list.isEmpty ? "All clear" : "Needs attention", systemImage: list.isEmpty ? "checkmark.seal" : "bell.badge")
             if list.isEmpty {
-                Text("No overspending, upcoming risks or stale data.").font(.footnote).foregroundStyle(.secondary)
+                Text("No overspending, upcoming risks or stale data.").font(BFFont.footnote).foregroundStyle(.secondary)
             }
             ForEach(list) { i in
-                Label { Text(i.text).font(.subheadline).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: i.icon).foregroundStyle(i.color) }
+                Label { Text(i.text).font(BFFont.subheadline).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: i.icon).foregroundStyle(i.color) }
             }
         }
         .accessibilityElement(children: .combine)

@@ -37,8 +37,8 @@ struct ConnectionsView: View {
                         Button { chooser = p } label: {
                             HStack {
                                 VStack(alignment: .leading) {
-                                    Text(p.name).font(.subheadline.weight(.medium))
-                                    Text("\(p.countries.joined(separator: ", ")) · \(p.environment)\(p.supportsCards ? " · cards" : "")").font(.caption).foregroundStyle(.secondary)
+                                    Text(p.name).font(BFFont.subheadline.weight(.medium))
+                                    Text("\(p.countries.joined(separator: ", ")) · \(p.environment)\(p.supportsCards ? " · cards" : "")").font(BFFont.caption).foregroundStyle(.secondary)
                                 }
                                 Spacer()
                                 Image(systemName: "plus.circle.fill").foregroundStyle(Brand.teal)
@@ -58,7 +58,7 @@ struct ConnectionsView: View {
                 Section { HStack { ProgressView(); Text(working) } }
             }
             if let error {
-                Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(Brand.expense).font(.footnote) }
+                Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(Brand.expense).font(BFFont.footnote) }
             }
         }
         .navigationTitle("Bank & card connections")
@@ -183,20 +183,20 @@ struct LinkRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text(link.institutionName).font(.subheadline.weight(.semibold))
+                Text(link.institutionName).font(BFFont.subheadline.weight(.semibold))
                 Pill(text: link.provider)
                 Spacer()
-                Text(link.status).font(.caption).foregroundStyle(.secondary)
+                Text(link.status).font(BFFont.caption).foregroundStyle(.secondary)
             }
-            Text(link.lastSyncAt.map { "Last sync \($0.formatted(date: .abbreviated, time: .shortened))" } ?? "Not synced yet").font(.caption).foregroundStyle(.secondary)
-            if let e = link.lastError { Text(e).font(.caption).foregroundStyle(Brand.expense) }
+            Text(link.lastSyncAt.map { "Last sync \($0.formatted(date: .abbreviated, time: .shortened))" } ?? "Not synced yet").font(BFFont.caption).foregroundStyle(.secondary)
+            if let e = link.lastError { Text(e).font(BFFont.caption).foregroundStyle(Brand.expense) }
             ForEach(link.accountMap.sorted { $0.key < $1.key }, id: \.key) { providerID, ledgerID in
                 Picker(selection: Binding(get: { ledgerID }, set: { store.remap(linkID: link.id, providerAccountID: providerID, to: $0) })) {
                     ForEach(store.snapshot.accounts) { a in Text(a.name).tag(a.id) }
                 } label: {
-                    Text("Bank account ••\(String(providerID.suffix(4)))").font(.caption)
+                    Text("Bank account ••\(String(providerID.suffix(4)))").font(BFFont.caption)
                 }
-                .font(.caption)
+                .font(BFFont.caption)
             }
             HStack {
                 Button("Sync now", action: sync).buttonStyle(.bordered)
@@ -204,7 +204,7 @@ struct LinkRow: View {
                 Spacer()
                 Button(role: .destructive, action: remove) { Image(systemName: "trash") }.buttonStyle(.bordered)
             }
-            .font(.caption)
+            .font(BFFont.caption)
         }
         .padding(.vertical, 4)
     }
@@ -227,13 +227,13 @@ struct InstitutionPicker: View {
                     Button("Choose on \(provider.name)'s page") { choose(nil) }
                 }
                 if loading { ProgressView() }
-                if let error { Text(error).font(.footnote).foregroundStyle(Brand.expense) }
+                if let error { Text(error).font(BFFont.footnote).foregroundStyle(Brand.expense) }
                 ForEach(items.filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) }) { i in
                     Button { choose(i) } label: {
                         HStack {
                             Text(i.name)
                             Spacer()
-                            if let c = i.country { Text(c).font(.caption).foregroundStyle(.secondary) }
+                            if let c = i.country { Text(c).font(BFFont.caption).foregroundStyle(.secondary) }
                         }
                     }
                 }

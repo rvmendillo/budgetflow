@@ -25,7 +25,7 @@ struct ForecastView: View {
             }
             .padding()
         }
-        .background(Color(.systemGroupedBackground))
+        .background(Brand.canvas)
     }
 
     @ViewBuilder private var cash: some View {
@@ -34,13 +34,13 @@ struct ForecastView: View {
             ForecastSummary(forecast: f)
             if let end = f.end {
                 Text(sentence(f, end))
-                    .font(.callout)
+                    .font(BFFont.callout)
                     .fixedSize(horizontal: false, vertical: true)
             }
             ForecastChartCard(forecast: f)
             if !license.allows(.mlForecast) {
                 Button { license.paywall = .mlForecast } label: {
-                    Label("Add 5 machine-learning models with Pro", systemImage: "lock.fill").font(.footnote)
+                    Label("Add 5 machine-learning models with Pro", systemImage: "lock.fill").font(BFFont.footnote)
                 }
             }
             BFCard {
@@ -66,7 +66,7 @@ struct ForecastView: View {
                         Image(systemName: "chevron.right").foregroundStyle(.tertiary)
                     }
                     Text("\(f.models.count) models · \(f.calibration.folds) backtests · \(f.monteCarlo.paths) simulated paths")
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(BFFont.footnote).foregroundStyle(.secondary)
                 }
             }
             .buttonStyle(.plain)
@@ -74,15 +74,15 @@ struct ForecastView: View {
             if !f.warnings.isEmpty {
                 DisclosureGroup(isExpanded: $showNotes) {
                     ForEach(f.warnings, id: \.self) { w in
-                        Text(w).font(.footnote).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 2)
+                        Text(w).font(BFFont.footnote).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 2)
                     }
                 } label: {
                     Label("\(f.warnings.count) note\(f.warnings.count == 1 ? "" : "s") about this forecast", systemImage: "exclamationmark.triangle")
-                        .font(.footnote).foregroundStyle(Brand.warning)
+                        .font(BFFont.footnote).foregroundStyle(Brand.warning)
                 }
             }
         } else if store.hasData {
-            BFCard { HStack { ProgressView(); Text("Running models, backtests and simulations…").font(.callout) } }
+            BFCard { HStack { ProgressView(); Text("Running models, backtests and simulations…").font(BFFont.callout) } }
         } else {
             ContentUnavailableView("No forecast yet", systemImage: "chart.line.uptrend.xyaxis",
                                    description: Text("Import records to project your future balance."))
@@ -144,9 +144,9 @@ struct ForecastControls: View {
                         Text("Liquid cash").tag(2)
                     }
                 } label: {
-                    Label(scopeName, systemImage: "building.columns").font(.subheadline)
+                    Label(scopeName, systemImage: "building.columns").font(BFFont.subheadline)
                 }
-                Text(scopeHelp).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(scopeHelp).font(BFFont.caption).foregroundStyle(.secondary).lineLimit(1)
                 Spacer()
                 if store.forecastRunning { ProgressView().controlSize(.small) }
             }
@@ -194,31 +194,31 @@ struct ForecastSummary: View {
     var body: some View {
         let f = forecast
         VStack(alignment: .leading, spacing: 8) {
-            Text("EXPECTED ON \(Fmt.day(f.end?.day ?? f.origin).uppercased())").font(.caption.weight(.bold)).foregroundStyle(.white.opacity(0.7))
+            Text("EXPECTED ON \(Fmt.day(f.end?.day ?? f.origin).uppercased())").font(BFFont.caption.weight(.bold)).foregroundStyle(.white.opacity(0.7))
             Text(Fmt.money(f.end?.center ?? f.startBalance, code: store.currency))
-                .font(.system(size: 34, weight: .bold, design: .rounded)).foregroundStyle(.white)
+                .font(BFFont.number(34)).foregroundStyle(.white)
                 .accessibilityIdentifier("forecastCenter")
             Text("\(Fmt.signedMoney((f.end?.center ?? 0) - f.startBalance, code: store.currency)) from \(Fmt.money(f.startBalance, code: store.currency)) today")
-                .font(.subheadline).foregroundStyle(.white.opacity(0.9))
+                .font(BFFont.subheadline).foregroundStyle(.white.opacity(0.9))
             HStack(spacing: 16) {
                 VStack(alignment: .leading) {
-                    Text("\(Int(f.request.bandCoverage * 100))% range").font(.caption).foregroundStyle(.white.opacity(0.7))
+                    Text("\(Int(f.request.bandCoverage * 100))% range").font(BFFont.caption).foregroundStyle(.white.opacity(0.7))
                     Text("\(Fmt.compact(f.end?.lower ?? 0, code: store.currency)) – \(Fmt.compact(f.end?.upper ?? 0, code: store.currency))")
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                        .font(BFFont.subheadline.weight(.semibold)).foregroundStyle(.white)
                 }
                 VStack(alignment: .leading) {
-                    Text("Lowest point").font(.caption).foregroundStyle(.white.opacity(0.7))
+                    Text("Lowest point").font(BFFont.caption).foregroundStyle(.white.opacity(0.7))
                     Text(f.lowest.map { "\(Fmt.compact($0.center, code: store.currency)) · \(Fmt.shortDay($0.day))" } ?? "—")
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                        .font(BFFont.subheadline.weight(.semibold)).foregroundStyle(.white)
                 }
                 VStack(alignment: .leading) {
-                    Text("Risk of ≤ 0").font(.caption).foregroundStyle(.white.opacity(0.7))
-                    Text(Fmt.percent(f.monteCarlo.probabilityBelowZero, decimals: 1)).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                    Text("Risk of ≤ 0").font(BFFont.caption).foregroundStyle(.white.opacity(0.7))
+                    Text(Fmt.percent(f.monteCarlo.probabilityBelowZero, decimals: 1)).font(BFFont.subheadline.weight(.semibold)).foregroundStyle(.white)
                 }
             }
             if let cross = f.firstLowerBelowZero {
                 Label("Lower scenario crosses zero on \(Fmt.day(cross.day))", systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption).foregroundStyle(.white)
+                    .font(BFFont.caption).foregroundStyle(.white)
             }
         }
         .padding(18)
@@ -269,17 +269,17 @@ struct ForecastChartCard: View {
             .frame(height: 260)
             if let sel = selectedPoint {
                 HStack {
-                    Text(Fmt.day(sel.day)).font(.footnote.weight(.semibold))
+                    Text(Fmt.day(sel.day)).font(BFFont.footnote.weight(.semibold))
                     Spacer()
                     Text("\(Fmt.money(sel.center, code: store.currency)) (\(Fmt.compact(sel.lower, code: store.currency)) – \(Fmt.compact(sel.upper, code: store.currency)))")
-                        .font(.footnote)
+                        .font(BFFont.footnote)
                 }
                 if abs(sel.scheduled) > 0.5 {
-                    Text("Scheduled that day: \(Fmt.signedMoney(sel.scheduled, code: store.currency))").font(.caption).foregroundStyle(.secondary)
+                    Text("Scheduled that day: \(Fmt.signedMoney(sel.scheduled, code: store.currency))").font(BFFont.caption).foregroundStyle(.secondary)
                 }
             } else {
                 Text("Gray: recorded balance. Teal: consensus forecast with its calibrated range. Drag to inspect a day.")
-                    .font(.caption2).foregroundStyle(.secondary)
+                    .font(BFFont.caption2).foregroundStyle(.secondary)
             }
         }
     }
@@ -301,7 +301,7 @@ struct ScenarioCard: View {
             HStack {
                 Text("Spending")
                 Spacer()
-                Text(String(format: "%+.0f%%", store.scenario.spendingChange * 100)).font(.headline.monospacedDigit())
+                Text(String(format: "%+.0f%%", store.scenario.spendingChange * 100)).font(BFFont.headline.monospacedDigit())
             }
             Slider(value: $store.scenario.spendingChange, in: -0.5...0.5, step: 0.05)
             HStack {
@@ -325,7 +325,7 @@ struct ScenarioCard: View {
                 .disabled(store.scenario.isNeutral)
             }
             Text("Spending changes apply to recurring bills and everyday spending. Extra monthly cash flow is spread over every day: positive adds income, negative adds an obligation.")
-                .font(.caption2).foregroundStyle(.secondary)
+                .font(BFFont.caption2).foregroundStyle(.secondary)
         }
         .onAppear { extraText = store.scenario.extraMonthlyNet == 0 ? "" : Fmt.number(store.scenario.extraMonthlyNet) }
     }
@@ -367,9 +367,9 @@ struct SavingsProjectionCard: View {
                 LabeledContent("Savings rate over horizon", value: "\(Fmt.percent(p50)) (\(Fmt.percent(p10)) – \(Fmt.percent(p90)))")
             }
             Text("Each future day's rate uses the last 30 days of spending against pay spread over its month, mixing recorded days with expected income (paydays, interest) and spending.")
-                .font(.caption2).foregroundStyle(.secondary)
+                .font(BFFont.caption2).foregroundStyle(.secondary)
         }
-        .font(.subheadline)
+        .font(BFFont.subheadline)
     }
 }
 
@@ -383,19 +383,19 @@ struct GoalsForecastCard: View {
             ForEach(forecast.goals) { g in
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
-                        Text(g.name).font(.subheadline.weight(.medium))
+                        Text(g.name).font(BFFont.subheadline.weight(.medium))
                         Spacer()
-                        Text(Fmt.money(g.target, code: store.currency)).font(.subheadline)
+                        Text(Fmt.money(g.target, code: store.currency)).font(BFFont.subheadline)
                     }
                     ProgressView(value: max(0, min(1, g.current / max(1, g.target)))).tint(Brand.teal)
                     if let d = g.expectedDay {
                         Text(d <= forecast.origin ? "Already reached." : "Expected \(Fmt.day(d))" + (g.conservativeDay.map { " · conservative \(Fmt.day($0))" } ?? ""))
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(BFFont.caption).foregroundStyle(.secondary)
                     } else {
-                        Text("Target is not reached within this horizon under the baseline.").font(.caption).foregroundStyle(.secondary)
+                        Text("Target is not reached within this horizon under the baseline.").font(BFFont.caption).foregroundStyle(.secondary)
                     }
-                    if let p = g.probabilityByTargetDate { Text("Chance by target date: \(Fmt.percent(p))").font(.caption) }
-                    if let extra = g.requiredExtraPerMonth { Text("Needs about \(Fmt.money(extra, code: store.currency)) more per month").font(.caption).foregroundStyle(Brand.warning) }
+                    if let p = g.probabilityByTargetDate { Text("Chance by target date: \(Fmt.percent(p))").font(BFFont.caption) }
+                    if let extra = g.requiredExtraPerMonth { Text("Needs about \(Fmt.money(extra, code: store.currency)) more per month").font(BFFont.caption).foregroundStyle(Brand.warning) }
                 }
             }
         }
@@ -412,12 +412,12 @@ struct InterestCard: View {
             ForEach(forecast.interest) { p in
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
-                        Text(p.accountName).font(.subheadline.weight(.medium))
+                        Text(p.accountName).font(BFFont.subheadline.weight(.medium))
                         Spacer()
-                        Text("+\(Fmt.moneyCents(p.totalNet, code: store.currency))").font(.subheadline.weight(.semibold)).foregroundStyle(Brand.income)
+                        Text("+\(Fmt.moneyCents(p.totalNet, code: store.currency))").font(BFFont.subheadline.weight(.semibold)).foregroundStyle(Brand.income)
                     }
                     Text("Gross \(Fmt.moneyCents(p.totalGross, code: store.currency)) − tax \(Fmt.moneyCents(p.totalTax, code: store.currency)) · net yield \(Fmt.percent(p.effectiveNetAPY, decimals: 2))")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(BFFont.caption).foregroundStyle(.secondary)
                     Chart(p.schedule.enumerated().filter { $0.offset % max(1, p.schedule.count / 90) == 0 }.map(\.element), id: \.day) { d in
                         LineMark(x: .value("Day", d.day.chartDate), y: .value("Rate", d.annualRatePercent))
                             .interpolationMethod(.stepEnd)
@@ -428,7 +428,7 @@ struct InterestCard: View {
                 }
             }
             Text("Interest accrues daily on the projected balance at the rate in force that day (caps and rate changes included), net of withholding tax.")
-                .font(.caption2).foregroundStyle(.secondary)
+                .font(BFFont.caption2).foregroundStyle(.secondary)
         }
     }
 }

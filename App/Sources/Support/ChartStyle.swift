@@ -8,7 +8,7 @@ extension View {
         chartYAxis {
             AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { v in
                 AxisGridLine().foregroundStyle(Color.secondary.opacity(0.15))
-                AxisValueLabel { if let d = v.as(Double.self) { Text(Fmt.compact(d, code: code)).font(.caption2) } }
+                AxisValueLabel { if let d = v.as(Double.self) { Text(Fmt.compact(d, code: code)).font(BFFont.caption2) } }
             }
         }
     }
@@ -18,7 +18,7 @@ extension View {
         chartYAxis {
             AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { v in
                 AxisGridLine().foregroundStyle(Color.secondary.opacity(0.15))
-                AxisValueLabel { if let d = v.as(Double.self) { Text("\(Int((d * 100).rounded()))%").font(.caption2) } }
+                AxisValueLabel { if let d = v.as(Double.self) { Text("\(Int((d * 100).rounded()))%").font(BFFont.caption2) } }
             }
         }
     }
@@ -59,11 +59,11 @@ struct RankedBars: View {
             ForEach(rows) { r in
                 VStack(alignment: .leading, spacing: 3) {
                     HStack {
-                        Text(r.name).font(.subheadline).lineLimit(1)
+                        Text(r.name).font(BFFont.subheadline).lineLimit(1)
                         Spacer()
-                        Text(format(r.value)).font(.subheadline.monospacedDigit())
+                        Text(format(r.value)).font(BFFont.subheadline.monospacedDigit())
                         Text(total > 0 ? "\(Int((r.value / total * 100).rounded()))%" : "")
-                            .font(.caption.monospacedDigit()).foregroundStyle(.secondary).frame(width: 36, alignment: .trailing)
+                            .font(BFFont.caption.monospacedDigit()).foregroundStyle(.secondary).frame(width: 36, alignment: .trailing)
                     }
                     GeometryReader { g in
                         RoundedRectangle(cornerRadius: 3)

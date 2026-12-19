@@ -53,21 +53,21 @@ struct DebtRow: View {
             Image(systemName: debt.direction == .lent ? "arrow.up.right.circle" : "arrow.down.left.circle")
                 .foregroundStyle(debt.direction == .lent ? Brand.income : Brand.expense)
             VStack(alignment: .leading, spacing: 2) {
-                Text(debt.person).font(.subheadline.weight(.medium))
+                Text(debt.person).font(BFFont.subheadline.weight(.medium))
                 HStack(spacing: 4) {
                     Text(debt.direction == .lent ? "Owes you" : "You owe")
                     if let due = debt.dueDate { Text("· due \(due.formatted(date: .abbreviated, time: .omitted))") }
                     if debt.isOverdue() { Pill(text: "Overdue", color: Brand.warning) }
                 }
-                .font(.caption).foregroundStyle(.secondary)
+                .font(BFFont.caption).foregroundStyle(.secondary)
                 if debt.amount > 0 && !debt.isSettled {
                     ProgressView(value: min(1, (debt.repaid / debt.amount).doubleValue)).tint(Brand.teal)
                 }
             }
             Spacer()
             VStack(alignment: .trailing) {
-                Text(Fmt.money(debt.remaining.doubleValue, code: store.currency)).font(.subheadline.monospacedDigit())
-                if debt.repaid > 0 { Text("of \(Fmt.money(debt.amount.doubleValue, code: store.currency))").font(.caption2).foregroundStyle(.secondary) }
+                Text(Fmt.money(debt.remaining.doubleValue, code: store.currency)).font(BFFont.subheadline.monospacedDigit())
+                if debt.repaid > 0 { Text("of \(Fmt.money(debt.amount.doubleValue, code: store.currency))").font(BFFont.caption2).foregroundStyle(.secondary) }
             }
         }
     }
@@ -166,11 +166,11 @@ struct ShoppingListsView: View {
                     NavigationLink { ShoppingListView(listID: l.id) } label: {
                         HStack {
                             VStack(alignment: .leading) {
-                                Text(l.name).font(.subheadline.weight(.medium))
-                                Text("\(l.items.filter { !$0.isDone }.count) of \(l.items.count) left").font(.caption).foregroundStyle(.secondary)
+                                Text(l.name).font(BFFont.subheadline.weight(.medium))
+                                Text("\(l.items.filter { !$0.isDone }.count) of \(l.items.count) left").font(BFFont.caption).foregroundStyle(.secondary)
                             }
                             Spacer()
-                            if l.remaining > 0 { Text(Fmt.money(l.remaining.doubleValue, code: store.currency)).font(.subheadline.monospacedDigit()) }
+                            if l.remaining > 0 { Text(Fmt.money(l.remaining.doubleValue, code: store.currency)).font(BFFont.subheadline.monospacedDigit()) }
                         }
                     }
                 }
@@ -269,9 +269,9 @@ struct RulesView: View {
                 ForEach(store.snapshot.ruleList) { r in
                     Button { editing = r } label: {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("\(r.field.title) contains “\(r.contains)”").font(.subheadline)
+                            Text("\(r.field.title) contains “\(r.contains)”").font(BFFont.subheadline)
                                 .foregroundStyle(r.isEnabled ? .primary : .secondary)
-                            Text(describe(r)).font(.caption).foregroundStyle(.secondary)
+                            Text(describe(r)).font(BFFont.caption).foregroundStyle(.secondary)
                         }
                     }
                     .buttonStyle(.plain)
@@ -327,7 +327,7 @@ struct RuleEditor: View {
                         Text("Income only").tag(Optional(true))
                     }
                     let matches = store.snapshot.transactions.filter { rule.matches($0) }.count
-                    Text("Matches \(matches) existing records").font(.caption).foregroundStyle(.secondary)
+                    Text("Matches \(matches) existing records").font(BFFont.caption).foregroundStyle(.secondary)
                 }
                 Section("Then") {
                     Picker("Set category", selection: Binding(get: { rule.setCategory ?? "" }, set: { rule.setCategory = $0.isEmpty ? nil : $0 })) {
@@ -337,7 +337,7 @@ struct RuleEditor: View {
                     Toggle("Replace categories already set", isOn: $rule.overrideCategory)
                     TextField("Add labels (comma-separated)", text: $labelsText)
                     if !store.allLabels.isEmpty {
-                        Text("Known labels: " + store.allLabels.joined(separator: ", ")).font(.caption2).foregroundStyle(.secondary)
+                        Text("Known labels: " + store.allLabels.joined(separator: ", ")).font(BFFont.caption2).foregroundStyle(.secondary)
                     }
                 }
                 Toggle("Enabled", isOn: $rule.isEnabled)

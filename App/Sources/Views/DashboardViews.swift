@@ -17,13 +17,13 @@ struct HomeDashboard: View {
             HStack {
                 SectionTitle(title: "Dashboard")
                 Spacer()
-                Button { customizing = true } label: { Label("Customize", systemImage: "slider.horizontal.3").font(.subheadline) }
+                Button { customizing = true } label: { Label("Customize", systemImage: "slider.horizontal.3").font(BFFont.subheadline) }
                     .accessibilityIdentifier("customizeDashboard")
             }
             if items.isEmpty {
                 BFCard {
                     Text("Nothing on your dashboard. Tap Customize to add elements or build your own.")
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(BFFont.footnote).foregroundStyle(.secondary)
                 }
             }
             ForEach(rows(items), id: \.first!.id) { row in
@@ -98,7 +98,7 @@ struct WidgetsAutomationView: View {
             if !WidgetStore.isAvailable {
                 Section {
                     Text("Home-screen widgets need an App Group. Sign with a profile that includes one (Feather keeps the profile's groups) so the widget can read your dashboard.")
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(BFFont.footnote).foregroundStyle(.secondary)
                 }
             }
         }
@@ -179,7 +179,7 @@ struct CustomizeDashboardView: View {
             Image(systemName: elementIcon(e.style)).foregroundStyle(e.tint).frame(width: 22)
             VStack(alignment: .leading, spacing: 1) {
                 Text(e.title)
-                Text(elementSubtitle(e)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(elementSubtitle(e)).font(BFFont.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()
         }
@@ -188,7 +188,7 @@ struct CustomizeDashboardView: View {
 
     private func addButton(_ e: DashboardElement, _ onHome: [DashboardElement]) -> some View {
         Button { store.setLayout(onHome.map(\.id) + [e.id]) } label: {
-            Image(systemName: "plus.circle.fill").foregroundStyle(.green).font(.title3)
+            Image(systemName: "plus.circle.fill").foregroundStyle(.green).font(BFFont.title3)
         }
         .buttonStyle(.borderless)
     }
@@ -435,7 +435,7 @@ struct OtherWidgetAppsSection: View {
                 }
                 .buttonStyle(.bordered)
             }
-            Text(hint).font(.caption).foregroundStyle(.secondary)
+            Text(hint).font(BFFont.caption).foregroundStyle(.secondary)
         }
         .padding(.vertical, 2)
     }
@@ -462,7 +462,7 @@ struct OtherWidgetAppsSection: View {
                 }
                 Button("Stop exporting", role: .destructive) { Integrations.setFolder(nil); self.folder = nil }
             }
-            if let message { Text(message).font(.caption).foregroundStyle(.secondary) }
+            if let message { Text(message).font(BFFont.caption).foregroundStyle(.secondary) }
         } header: {
             Text("Automatic updates via Files (optional)")
         } footer: {
@@ -502,7 +502,7 @@ struct SuperWidgetSection: View {
                 step(2, "Pick \"<element> from BudgetFlow\" for a single value, or \"<element> details from BudgetFlow\" to map title, value, change and color.")
                 step(3, "Long-press the Home Screen › + › SuperWidget and choose your widget.")
             }
-            .font(.footnote)
+            .font(BFFont.footnote)
             .padding(.vertical, 2)
         } header: {
             Text("SuperWidget")
@@ -513,7 +513,7 @@ struct SuperWidgetSection: View {
 
     private func step(_ n: Int, _ text: String) -> some View {
         HStack(alignment: .top, spacing: 8) {
-            Text("\(n)").font(.caption.bold()).frame(width: 18, height: 18).background(Circle().fill(ElementPalette.teal.opacity(0.2)))
+            Text("\(n)").font(BFFont.caption.bold()).frame(width: 18, height: 18).background(Circle().fill(ElementPalette.teal.opacity(0.2)))
             Text(text).foregroundStyle(.secondary)
         }
     }
@@ -529,14 +529,14 @@ struct RemoteWidgetSection: View {
             Toggle("Publish to my BudgetFlow server", isOn: Binding(get: { store.remoteWidgetEnabled }, set: { store.remoteWidgetEnabled = $0 }))
                 .disabled(store.serverURL.isEmpty)
             if store.remoteWidgetEnabled, let url = store.remoteWidgetURL {
-                Text(url + "/value/Net%20worth").font(.caption.monospaced()).textSelection(.enabled)
+                Text(url + "/value/Net%20worth").font(BFFont.caption.monospaced()).textSelection(.enabled)
                 Button(copied ? "Copied" : "Copy URL") {
                     UIPasteboard.general.string = url + "/value/Net%20worth"
                     copied = true
                 }
                 Button("New URL (old one stops working)") { Task { await store.rotateRemoteWidgetKey() } }
             }
-            if let e = store.remoteWidgetError { Text(e).font(.caption).foregroundStyle(.red) }
+            if let e = store.remoteWidgetError { Text(e).font(BFFont.caption).foregroundStyle(.red) }
         } header: {
             Text("Endpoint outside the app")
         } footer: {
@@ -568,7 +568,7 @@ struct WiFiAPISection: View {
                         LocalAPIServer.rotateKey(); self.base = LocalAPIServer.lanBaseURL; copied = nil
                     }
                 } else {
-                    Text("Not connected to Wi-Fi.").font(.caption).foregroundStyle(.secondary)
+                    Text("Not connected to Wi-Fi.").font(BFFont.caption).foregroundStyle(.secondary)
                 }
             }
         } header: {
@@ -584,10 +584,10 @@ struct WiFiAPISection: View {
 
     private func urlRow(_ label: String, _ url: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(label).font(.caption.weight(.semibold))
-            Text(url).font(.caption.monospaced()).textSelection(.enabled)
+            Text(label).font(BFFont.caption.weight(.semibold))
+            Text(url).font(BFFont.caption.monospaced()).textSelection(.enabled)
             Button(copied == url ? "Copied" : "Copy") { UIPasteboard.general.string = url; copied = url }
-                .font(.caption).buttonStyle(.bordered)
+                .font(BFFont.caption).buttonStyle(.bordered)
         }
     }
 }

@@ -76,14 +76,14 @@ struct ElementWidgetView: View {
                     ElementView(element: s.element, result: s.result, currency: entry.currency,
                                 compact: family == .systemSmall, maxPoints: family == .systemLarge ? 10 : (family == .systemMedium ? 4 : 3))
                     if family != .systemSmall, let u = entry.updated {
-                        Text("Updated \(u, style: .relative) ago").font(.caption2).foregroundStyle(.tertiary)
+                        Text("Updated \(u, style: .relative) ago").font(BFFont.caption2).foregroundStyle(.tertiary)
                     }
                 }
             } else {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("BudgetFlow").font(.headline)
+                    Text("BudgetFlow").font(BFFont.headline)
                     Text(WidgetStore.isAvailable ? "Open BudgetFlow once to load your dashboard." : "Can't reach BudgetFlow's data with this signature.")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(BFFont.caption).foregroundStyle(.secondary)
                 }
             }
         }

@@ -37,7 +37,7 @@ struct LabelsView: View {
                         Circle().fill(Color(hexString: store.snapshot.settings.labelColors?[l] ?? "#888888")).frame(width: 10, height: 10)
                         Text("#" + l)
                         Spacer()
-                        Text("\(counts[l] ?? 0) records").font(.caption).foregroundStyle(.secondary)
+                        Text("\(counts[l] ?? 0) records").font(BFFont.caption).foregroundStyle(.secondary)
                     }
                     .swipeActions { Button("Delete", role: .destructive) { pending = l } }
                 }

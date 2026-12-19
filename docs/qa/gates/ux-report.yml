@@ -1,0 +1,26 @@
+schema: 1
+story: ux-report
+gate: PASS_WITH_CONCERNS
+status_reason: >
+  Engine is pure, evidence-based and covered by synthetic tests for each major rule plus readability
+  checks. App code compiles only in CI. Some screens still use explainers built into the screen rather
+  than the new sheet.
+reviewer: QA (BMAD review)
+top_issues:
+  - id: UX-001
+    severity: low
+    finding: Forecast detail and crypto stats keep their existing inline explanations; they do not yet use ExplainSheet.
+    suggested_action: Move them to `.explainable` in a later pass.
+  - id: ENG-002
+    severity: low
+    finding: Goal progress sums native balances of linked accounts without FX conversion.
+    suggested_action: Convert with the account rate when goals span currencies.
+  - id: ENG-003
+    severity: low
+    finding: "Uncategorized" detection is name based (empty, unknown, uncategorized, other).
+    suggested_action: Use Wallet fixed category IDs when available.
+nfr_validation:
+  security: PASS (no new data leaves the device; share is user-initiated text)
+  performance: PASS (report builds in under 0.1 s on the sample ledger in release)
+  reliability: PASS (empty ledger returns a friendly verdict, no crash paths)
+  maintainability: PASS (rules grouped by section, each with id, tone, evidence)

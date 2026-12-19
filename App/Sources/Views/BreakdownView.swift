@@ -46,7 +46,7 @@ struct BreakdownView: View {
                     Text(mode == 0 && (store.snapshot.settings.categoryNature ?? [:]).isEmpty
                          ? "Sync with Wallet to load each category's nature (Must have, Need, Want)."
                          : "Nothing recorded in this period.")
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(BFFont.footnote).foregroundStyle(.secondary)
                 }
             } else {
                 let spent = rows.filter { $0.spent > 0 }
@@ -64,15 +64,15 @@ struct BreakdownView: View {
                                 Circle().fill(Color(hexString: hex)).frame(width: 10, height: 10)
                             }
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(title(r.key)).font(.subheadline)
-                                Text("\(r.count) records · \(Fmt.percent(r.share)) of spending").font(.caption).foregroundStyle(.secondary)
+                                Text(title(r.key)).font(BFFont.subheadline)
+                                Text("\(r.count) records · \(Fmt.percent(r.share)) of spending").font(BFFont.caption).foregroundStyle(.secondary)
                             }
                             Spacer()
                             VStack(alignment: .trailing, spacing: 2) {
                                 if r.spent > 0 { Text(Fmt.money(-r.spent, code: store.currency)).foregroundStyle(Brand.expense) }
-                                if r.income > 0 { Text(Fmt.money(r.income, code: store.currency)).font(.caption).foregroundStyle(Brand.income) }
+                                if r.income > 0 { Text(Fmt.money(r.income, code: store.currency)).font(BFFont.caption).foregroundStyle(Brand.income) }
                             }
-                            .font(.subheadline.monospacedDigit())
+                            .font(BFFont.subheadline.monospacedDigit())
                         }
                     }
                 } footer: {

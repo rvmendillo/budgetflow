@@ -43,14 +43,14 @@ struct CryptoView: View {
                     LabeledContent("Total", value: Fmt.money(v.total, code: store.currency))
                     LabeledContent("1 USDT", value: Fmt.moneyCents(v.usdtRate, code: store.currency))
                     ForEach(v.wallets, id: \.asset) { w in
-                        LabeledContent("\(w.asset) wallet", value: Fmt.money(w.value, code: store.currency)).font(.footnote)
+                        LabeledContent("\(w.asset) wallet", value: Fmt.money(w.value, code: store.currency)).font(BFFont.footnote)
                     }
-                    if !v.wallets.isEmpty { Text("Spot coins").font(.caption).foregroundStyle(.secondary) }
+                    if !v.wallets.isEmpty { Text("Spot coins").font(BFFont.caption).foregroundStyle(.secondary) }
                     ForEach(v.lines, id: \.asset) { l in
                         LabeledContent("\(l.asset) \(Fmt.number(l.quantity, decimals: 6))", value: Fmt.money(l.value, code: store.currency))
-                            .font(.footnote)
+                            .font(BFFont.footnote)
                     }
-                    if !v.unpriced.isEmpty { Text("No USDT price for: \(v.unpriced.joined(separator: ", "))").font(.caption).foregroundStyle(Brand.warning) }
+                    if !v.unpriced.isEmpty { Text("No USDT price for: \(v.unpriced.joined(separator: ", "))").font(BFFont.caption).foregroundStyle(Brand.warning) }
                 } else if let at = store.snapshot.settings.cryptoValuedAt {
                     LabeledContent("Last valued", value: at.formatted(date: .abbreviated, time: .shortened))
                 }
