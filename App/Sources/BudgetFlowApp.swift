@@ -45,6 +45,7 @@ struct BudgetFlowApp: App {
                     if lock.isLocked { Task { await lock.unlock() } }
                     if ProcessInfo.processInfo.arguments.contains("-sampleData") && !store.hasData { store.loadSampleData() }
                     store.scanDropFolder()
+                    Task { await store.refreshFX() }
                     if !ProcessInfo.processInfo.arguments.contains("-uiTesting") && license.allows(.walletLive) { store.autoSyncWallet() }
                 }
                 .onChange(of: scenePhase) { _, phase in

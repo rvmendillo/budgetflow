@@ -16,7 +16,7 @@ final class BudgetFlowUITests: XCTestCase {
 
     func testImportSampleAndVisitScreens() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTesting", "-sampleData"]
+        app.launchArguments = ["-uiTesting", "-sampleData", "-fxFixture"]
         app.launch()
 
         let confirm = app.buttons["confirmImport"]
@@ -27,6 +27,7 @@ final class BudgetFlowUITests: XCTestCase {
 
         XCTAssertTrue(app.staticTexts["netWorth"].waitForExistence(timeout: 30))
         snap(app, "02-home")
+        XCTAssertTrue(app.staticTexts["currencyVerdict"].waitForExistence(timeout: 10), "Home shows where to keep the next pay")
 
         app.tabBars.buttons["Records"].tap()
         XCTAssertTrue(app.navigationBars["Records"].waitForExistence(timeout: 10))
@@ -35,6 +36,7 @@ final class BudgetFlowUITests: XCTestCase {
         app.tabBars.buttons["Insights"].tap()
         XCTAssertTrue(app.staticTexts["reportVerdict"].waitForExistence(timeout: 30), "Insights opens on the money report")
         snap(app, "04-report")
+        XCTAssertTrue(app.staticTexts["Where to keep your money"].waitForExistence(timeout: 10), "Report has the currency section")
         app.descendants(matching: .any)["headline.income"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["What it means"].waitForExistence(timeout: 10), "tapping a number explains it")
         snap(app, "04a-explain")

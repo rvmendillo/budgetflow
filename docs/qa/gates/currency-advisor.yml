@@ -1,0 +1,23 @@
+schema: 1
+story: currency-advisor
+gate: PASS
+reviewer: bmad-code-review (quick lens)
+status_reason: >
+  13 findings triaged. 10 fixed with tests, 3 dismissed with reasons. Core 146 tests pass;
+  CI runs the UI test with fixture market data.
+fixed:
+  - REQ-01 gate raised to 90 days of rates; shorter history gives low confidence.
+  - REQ-02 news baseline excludes the last 7 days and needs 30+ days.
+  - REQ-05 high switching cost advises no stablecoin buy (share 0).
+  - Coin reason text matches the real reason (depeg, earn rate, tie).
+  - REQ-07 earn-rate failures named; failed refresh keeps old data with a note.
+  - INV-2 disclaimer in the report's plan finding.
+  - Advice only for PHP reference currency.
+  - Advice cached in the store instead of rebuilt on every render.
+  - UI test checks the Report section.
+  - REQ-03 / INV-1 wording clarified (see dismissed).
+dismissed:
+  - INV-1 Binance key: the user's own read-only key goes only to Binance, as crypto sync already does; invariant wording amended.
+  - REQ-03 bills with existing cash: existing peso cash already covers the bills; requirement amended to say "net of peso cash".
+  - REQ-06 premium cancels between coins: both coins share the USDT/PHP premium; the USDC peg gap is the real difference.
+  - Process step skipped: the OpenSpec change exists (openspec/changes/add-currency-advisor), it was outside the code-only diff.

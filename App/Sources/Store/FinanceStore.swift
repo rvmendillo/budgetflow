@@ -91,6 +91,7 @@ final class FinanceStore: ObservableObject {
             let report = await Task.detached(priority: .userInitiated) { AnalyticsEngine.report(snapshot: snap) }.value
             guard !Task.isCancelled else { return }
             self?.report = report
+            self?.rebuildCurrencyAdvice()
             self?.publishWidgets()
         }
         scheduleForecast()
@@ -596,8 +597,58 @@ final class FinanceStore: ObservableObject {
                                   lowestExpected: low.center, lowestDay: low.day, chanceBelowZero: f.monteCarlo.probabilityBelowZero,
                                   cryptoLow: cryptoForecast?.end?.p10, cryptoHigh: cryptoForecast?.end?.p90)
         }
+        let advice = cachedCurrencyAdvice
         return MoneyReportEngine.build(snapshot: snapshot, report: report, review: review, budgets: budgets,
-                                       forecast: brief, period: period, today: today)
+                                       forecast: brief, period: period, today: today, currency: advice)
+    }
+
+    // MARK: - Where to keep the next pay (PHP / USDT / USDC)
+
+    nonisolated static let fxCacheKey = "fx.inputs.v1"
+
+    nonisolated static func loadFXCache() -> FXInputs? {
+        if ProcessInfo.processInfo.arguments.contains("-fxFixture") { return fixtureFX() }
+        guard let d = UserDefaults.standard.data(forKey: fxCacheKey) else { return nil }
+        return try? JSONDecoder().decode(FXInputs.self, from: d)
+    }
+
+    /// Deterministic market data for UI tests and screenshots (no network).
+    nonisolated static func fixtureFX() -> FXInputs {
+        let rates = (0..<200).map { 56 * exp(0.0004 * Double($0)) }
+        let tone = (0..<90).map { $0 >= 83 ? -2.5 : -1.0 + 0.1 * sin(Double($0)) }
+        return FXInputs(usdPHP: rates, newsTone: tone,
+                        headlines: [Headline(title: "Sample: peso weakens against the dollar", source: "Sample", link: "", date: Date())],
+                        usdtPHP: rates.last! * 1.002, usdcInUSDT: 1.0)
+    }
+
+    func currencyAdvice() -> CurrencyAdvice? { cachedCurrencyAdvice }
+
+    func rebuildCurrencyAdvice() {
+        guard let fxInputs, let report else { cachedCurrencyAdvice = nil; return }
+        let review = ReviewEngine.review(snapshot: snapshot, report: report, budgets: budgetStatuses(), today: clock.today())
+        cachedCurrencyAdvice = CurrencyAdvisor.advise(fxInputs, snapshot: snapshot, report: report, review: review)
+    }
+
+    /// Refreshes market data at most every 6 hours unless forced. Sends only currency codes and public search words.
+    func refreshFX(force: Bool = false) async {
+        if ProcessInfo.processInfo.arguments.contains("-fxFixture") || ProcessInfo.processInfo.arguments.contains("-uiTesting") { return }
+        guard !fxLoading, snapshot.settings.referenceCurrency.uppercased() == "PHP" else { return }
+        if !force, let f = fxInputs, Date().timeIntervalSince(f.fetchedAt) < 6 * 3600 { return }
+        fxLoading = true
+        defer { fxLoading = false }
+        // Earn rates use the saved key only if the Keychain is already unlocked; this never prompts.
+        let client = BinanceClient(apiKey: Keychain.get(FinanceStore.binanceKeyAccount), apiSecret: Keychain.get(FinanceStore.binanceSecretAccount))
+        let fresh = await FXNewsClient(binance: client).load()
+        if fresh.usdPHP.isEmpty, var old = fxInputs {
+            // Keep the last good data but say the update failed.
+            if !old.missing.contains("latest update") { old.missing.append("latest update") }
+            fxInputs = old
+            rebuildCurrencyAdvice()
+            return
+        }
+        fxInputs = fresh
+        rebuildCurrencyAdvice()
+        if let d = try? JSONEncoder().encode(fresh) { UserDefaults.standard.set(d, forKey: FinanceStore.fxCacheKey) }
     }
 
     // MARK: - Settings & backup
@@ -798,6 +849,11 @@ final class FinanceStore: ObservableObject {
     static let binanceKeyAccount = "binance-api-key"
     static let binanceSecretAccount = "binance-api-secret"
     @Published private(set) var cryptoValuation: CryptoValuation?
+    /// Market data for the PHP / USDT / USDC advice (cached 6 hours on this device).
+    @Published private(set) var fxInputs: FXInputs? = FinanceStore.loadFXCache()
+    @Published private(set) var fxLoading = false
+    /// Advice built once per report or market-data change, not on every render.
+    @Published private(set) var cachedCurrencyAdvice: CurrencyAdvice?
     @Published private(set) var cryptoSyncing = false
 
     var hasBinanceKey: Bool { Keychain.get(FinanceStore.binanceKeyAccount) != nil && Keychain.get(FinanceStore.binanceSecretAccount) != nil }

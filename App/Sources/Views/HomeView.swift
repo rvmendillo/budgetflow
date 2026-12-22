@@ -21,6 +21,7 @@ struct HomeView: View {
                             UserDefaults.standard.set("Report", forKey: "insightsPage")
                             selectTab(.insights)
                         })
+                        if !sections.contains("noCurrency") { CurrencyAdviceCard() }
                         NeedsAttentionCard()
                         if sections.contains("accounts") { AccountStrip() }
                         HomeDashboard()
@@ -406,6 +407,14 @@ struct HomeSectionsEditor: View {
         NavigationStack {
             List {
                 Section {
+                    Toggle(isOn: Binding(get: { !(store.snapshot.settings.homeSections ?? []).contains("noCurrency") }, set: { on in
+                        store.updateSettings { s in
+                            var set = s.homeSections ?? []
+                            set.removeAll { $0 == "noCurrency" }
+                            if !on { set.append("noCurrency") }
+                            s.homeSections = set
+                        }
+                    })) { Label("Where to keep your next pay", systemImage: "dollarsign.arrow.circlepath") }
                     ForEach(options, id: \.id) { o in
                         Toggle(isOn: Binding(get: { (store.snapshot.settings.homeSections ?? []).contains(o.id) }, set: { on in
                             store.updateSettings { s in

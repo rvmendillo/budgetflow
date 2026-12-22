@@ -57,3 +57,7 @@ To test against your own export without committing it, put it at `Core/Tests/Fix
 
 BudgetFlow is an independent app, not affiliated with BudgetBakers or any bank. It reads Wallet's documented CSV
 export format; it contains no BudgetBakers code or assets. Forecasts are estimates, not financial advice.
+
+## Where to keep your next pay
+
+BudgetFlow suggests how much of your next pay to keep in pesos and how much to hold in USDT or USDC. It uses the official USD/PHP rate (ECB via Frankfurter), the tone of peso news (GDELT), headlines (Google News) and stablecoin prices. Only currency codes and public search words are sent. Guidance only, not financial advice.

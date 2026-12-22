@@ -111,7 +111,7 @@ public enum MoneyReportEngine {
 
     public static func build(snapshot: LedgerSnapshot, report: InsightReport, review: FinancialReview?,
                              budgets: [BudgetStatus], forecast: ForecastBrief?, period: Period = .thisMonth,
-                             today: Int) -> MoneyReport {
+                             today: Int, currency: CurrencyAdvice? = nil) -> MoneyReport {
         let sym = PlainFormat.symbol(for: snapshot.settings.referenceCurrency)
         func m(_ x: Double) -> String { PlainFormat.money(x, symbol: sym) }
         func pct(_ x: Double) -> String { PlainFormat.percent(x) }
@@ -520,6 +520,16 @@ public enum MoneyReportEngine {
             }
         }
         if !plan.isEmpty { sections.append(.init(id: "plan", title: "Goals & budgets", symbol: "target", findings: plan)) }
+
+        // ---------- 7b. Where to keep your money ----------
+        if let c = currency {
+            sections.append(.init(id: "currency", title: "Where to keep your money", symbol: "dollarsign.arrow.circlepath", findings: c.findings))
+            if c.stableAmount > 0 {
+                actions.append(.init(id: "act.fx", title: "Put \(m(c.stableAmount)) of your next pay into \(c.coin.rawValue)",
+                                     detail: "Keep \(m(c.phpAmount)) in pesos for bills and safety cash. \(CurrencyAdvice.disclaimer)",
+                                     monthlyImpact: c.expectedMonthlyProtection, confidence: c.confidence))
+            }
+        }
 
         // ---------- 8. Future ----------
         var fut: [MoneyReport.Finding] = []
