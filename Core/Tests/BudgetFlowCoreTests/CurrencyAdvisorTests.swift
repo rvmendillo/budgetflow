@@ -163,6 +163,22 @@ final class CurrencyAdvisorTests: XCTestCase {
         XCTAssertEqual(a.confidence, .low, "under 90 days of rates")
     }
 
+    func testSampleWalletGetsAdvice() throws {
+        let last = CivilDate(year: 2026, month: 11, day: 27)
+        let imp = try WalletCSVImporter.importText(SampleWallet.csv(endingOn: last, timeZone: tz), options: WalletImportOptions(timeZone: tz))
+        var snap = LedgerSnapshot()
+        snap.settings.timeZoneID = "Asia/Manila"
+        _ = LedgerMerger.mergeImport(imp, into: &snap, importID: "sample")
+        SampleWallet.applySampleOpeningBalances(&snap)
+        let now = clock.noon(last.dayNumber)
+        let r = AnalyticsEngine.report(snapshot: snap, scope: .netWorth, now: now)
+        let v = ReviewEngine.review(snapshot: snap, report: r, budgets: [], today: last.dayNumber, now: now)
+        let rates = (0..<200).map { 56 * exp(0.0004 * Double($0)) }
+        let tone = (0..<90).map { $0 >= 83 ? -2.5 : -1.0 + 0.1 * sin(Double($0)) }
+        let x = FXInputs(usdPHP: rates, newsTone: tone, usdtPHP: rates.last! * 1.002, usdcInUSDT: 1)
+        XCTAssertNotNil(CurrencyAdvisor.advise(x, snapshot: snap, report: r, review: v), "UI fixture must produce a card")
+    }
+
     func testNoIncomeNoAdvice() {
         let l = MoneyReportTests.Ledger(clock: clock, today: today)
         let now = clock.noon(today)

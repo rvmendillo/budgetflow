@@ -74,7 +74,6 @@ struct CurrencyAdviceCard: View {
                 Text("\(CurrencyAdvice.disclaimer) Updated \(Self.ago(a.asOf)).")
                     .font(BFFont.caption2).foregroundStyle(.secondary)
             }
-            .accessibilityIdentifier("currencyAdvice")
         }
     }
 
