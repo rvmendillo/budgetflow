@@ -1,0 +1,18 @@
+schema: 1
+story: single-face-id
+gate: PASS
+reviewer: bmad-code-review (quick lens)
+status_reason: >
+  7 findings triaged. 4 fixed, 3 dismissed with reasons. App-only change; CI builds and runs UI tests.
+  Face ID itself is checked manually on device.
+constitution_check: >
+  III keys stay unreadable until one successful check; a check finishing after relock no longer unlocks keys.
+fixed:
+  - Syncs now return when ensureUnlocked is false (locked or cancelled) instead of running without keys.
+  - authenticate returns at once when keys are already unlocked, closing the second-prompt race.
+  - forget() bumps an epoch and drops the in-flight check, so a late check cannot unlock keys after relock (INV-3).
+  - onUnlocked no longer runs crypto sync twice.
+dismissed:
+  - Password unlock in Face ID key mode asks Face ID when keys are first used; by design (INV-3), Face ID-only keys need Face ID.
+  - REQ-02 multi-feature case (iCloud mode) checked by reasoning; manual device check covers it.
+  - AGENTS.md absent; CLAUDE.md is the rule file.

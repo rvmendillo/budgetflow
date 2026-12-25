@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.33.1
+- Face ID asks once: launch syncs wait for the app lock and share its check.
+
 ## 0.33.0
 - Pay split weighs more factors: inflation gap (World Bank), interest after inflation (optional BSP and Fed rates you type in), time of year (10 years of rates), swings, your own dollar spending, how soon you need the money and the round-trip cost of converting.
 - Risk style: Careful, Balanced or Aggressive. A weak peso can now move up to 60% (Balanced) or 80% (Aggressive) of what's left after bills into USDT or USDC.

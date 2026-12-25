@@ -21,7 +21,9 @@ final class AppLock: ObservableObject {
 
     @Published var isEnabled: Bool { didSet { defaults.set(isEnabled, forKey: "appLock.enabled"); if !isEnabled { isLocked = false } } }
     @Published var delay: Delay { didSet { defaults.set(delay.rawValue, forKey: "appLock.delay") } }
-    @Published private(set) var isLocked: Bool
+    @Published private(set) var isLocked: Bool { didSet { Keychain.setAppLockHolds(isLocked) } }
+    /// Runs after each successful unlock (e.g. the syncs that were skipped while locked).
+    var onUnlocked: (() -> Void)?
     /// Hides balances in the app switcher whenever the app isn't active.
     @Published private(set) var isObscured = false
     @Published private(set) var lastError: String?
@@ -35,6 +37,7 @@ final class AppLock: ObservableObject {
         isEnabled = on
         delay = Delay(rawValue: defaults.integer(forKey: "appLock.delay")) ?? .immediately
         isLocked = on
+        Keychain.setAppLockHolds(on)
     }
 
     /// "Face ID", "Touch ID", "Optic ID" or "Passcode" — what this device will ask for.
@@ -87,8 +90,11 @@ final class AppLock: ObservableObject {
     }
 
     func unlock() async {
-        guard isLocked else { return }
-        if await authenticate(reason: "Unlock BudgetFlow") { isLocked = false }
+        guard isLocked, !authenticating else { return }
+        if await authenticate(reason: "Unlock BudgetFlow") {
+            isLocked = false
+            onUnlocked?()
+        }
     }
 
     // MARK: Password login (fillable from iCloud Keychain)
@@ -115,6 +121,7 @@ final class AppLock: ObservableObject {
         lastError = nil
         isLocked = false
         Keychain.unlockedByPassword()
+        onUnlocked?()
         return true
     }
 
@@ -131,23 +138,16 @@ final class AppLock: ObservableObject {
         guard !authenticating else { return false }
         authenticating = true
         defer { authenticating = false }
-        let ctx = LAContext()
-        ctx.localizedFallbackTitle = "Use Passcode"
         var error: NSError?
-        guard ctx.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else {
+        guard LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else {
             lastError = "Set up Face ID, Touch ID or a passcode in Settings to use the app lock."
             return false
         }
-        do {
-            let ok = try await ctx.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)
-            lastError = nil
-            if ok { Keychain.adopt(ctx) }
-            return ok
-        } catch {
-            let code = (error as? LAError)?.code
-            lastError = (code == .userCancel || code == .appCancel || code == .systemCancel) ? nil : error.localizedDescription
-            return false
-        }
+        let (ok, err) = await Keychain.authenticate(reason: reason)
+        if ok { lastError = nil; return true }
+        let code = (err as? LAError)?.code
+        lastError = (err == nil || code == .userCancel || code == .appCancel || code == .systemCancel) ? nil : err?.localizedDescription
+        return false
     }
 }
 

@@ -42,7 +42,13 @@ struct BudgetFlowApp: App {
                 .font(BFFont.body)
                 .onOpenURL { url in if !license.handle(url) { store.handleOpenURL(url) } }
                 .onAppear {
-                    if lock.isLocked { Task { await lock.unlock() } }
+                    lock.onUnlocked = { [store, license] in
+                        // autoSyncWallet also refreshes crypto; otherwise refresh crypto alone.
+                        if !ProcessInfo.processInfo.arguments.contains("-uiTesting") && license.allows(.walletLive) { store.autoSyncWallet() }
+                        else { Task { await store.syncCrypto(silent: true) } }
+                    }
+                    // Cold launch: scenePhase may already be active; unlock() ignores a duplicate.
+                    if lock.isLocked && scenePhase == .active { Task { await lock.unlock() } }
                     if ProcessInfo.processInfo.arguments.contains("-sampleData") && !store.hasData { store.loadSampleData() }
                     store.scanDropFolder()
                     Task { await store.refreshFX() }

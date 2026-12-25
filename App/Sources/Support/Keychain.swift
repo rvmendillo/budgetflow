@@ -91,25 +91,57 @@ enum Keychain {
     /// Forget decrypted values when the app locks.
     static func forget() {
         guard mode != .deviceOnly else { return }
-        lock.locked { cache.removeAll(); authContext = nil; passwordUnlocked = false }
+        lock.locked { cache.removeAll(); authContext = nil; passwordUnlocked = false; epoch += 1; inFlight = nil }
+    }
+
+    /// The one Face ID / passcode check in flight, shared by every caller so the user is asked once.
+    private static var inFlight: Task<(Bool, Error?), Never>?
+    /// True while the app lock screen is up: key reads wait for it instead of asking on their own.
+    private static var appLockHolds = false
+    /// Bumped by forget(): a check that finishes after the app relocked must not unlock the keys.
+    private static var epoch = 0
+
+    static func setAppLockHolds(_ on: Bool) { lock.locked { appLockHolds = on } }
+
+    /// Runs one Face ID / passcode check, or joins the one already running. Adopts the context on success.
+    static func authenticate(reason: String) async -> (Bool, Error?) {
+        let task: Task<(Bool, Error?), Never>? = lock.locked {
+            if authContext != nil { return nil }
+            if let t = inFlight { return t }
+            let started = epoch
+            let t = Task<(Bool, Error?), Never> {
+                let ctx = LAContext()
+                ctx.localizedFallbackTitle = "Use Passcode"
+                do {
+                    let ok = try await ctx.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)
+                    guard ok else { return (false, nil) }
+                    guard lock.locked({ epoch == started }) else { return (false, nil) }
+                    adopt(ctx)
+                    return (true, nil)
+                } catch {
+                    return (false, error)
+                }
+            }
+            inFlight = t
+            return t
+        }
+        guard let task else { return (true, nil) }
+        let result = await task.value
+        lock.locked { if inFlight == task { inFlight = nil } }
+        return result
     }
 
     /// Makes sure keys are readable, asking for Face ID / passcode once if needed.
+    /// While the app lock is showing, it never asks by itself: the lock's check unlocks the keys too.
     @discardableResult
     static func ensureUnlocked(reason: String = "Use your saved keys") async -> Bool {
+        if let t = lock.locked({ inFlight }) { _ = await t.value }
         if lock.locked({ authContext != nil }) { return true }
         if mode == .iCloud && lock.locked({ passwordUnlocked }) { return true }
         let stored = knownAccounts.contains { exists($0) }
         if !stored || (mode == .deviceOnly && preferred == .deviceOnly) { return true }
-        let ctx = LAContext()
-        ctx.localizedFallbackTitle = "Use Passcode"
-        do {
-            guard try await ctx.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) else { return false }
-            adopt(ctx)
-            return true
-        } catch {
-            return false
-        }
+        if lock.locked({ appLockHolds }) { return false }
+        return await authenticate(reason: reason).0
     }
 
     /// Rewrites stored keys in the preferred mode (needs the cache filled, i.e. after unlock).

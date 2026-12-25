@@ -806,7 +806,8 @@ final class FinanceStore: ObservableObject {
     }
 
     func syncWallet(silent: Bool = false) async {
-        await Keychain.ensureUnlocked(reason: "Sync with Wallet")
+        // Locked or cancelled: skip; the app lock reruns syncs after unlock.
+        guard await Keychain.ensureUnlocked(reason: "Sync with Wallet") else { return }
         guard !walletSyncing, let token = walletToken else {
             if !silent && walletToken == nil { banner = Banner(kind: .error, message: WalletLiveError.noToken.localizedDescription) }
             return
@@ -889,7 +890,7 @@ final class FinanceStore: ObservableObject {
 
     /// Reads Binance balances (if a key is saved), prices everything live and sets the crypto account's value.
     func syncCrypto(silent: Bool = false) async {
-        await Keychain.ensureUnlocked(reason: "Refresh crypto prices")
+        guard await Keychain.ensureUnlocked(reason: "Refresh crypto prices") else { return }
         guard !cryptoSyncing, let accountID = cryptoAccountID else {
             if !silent && cryptoAccountID == nil { banner = Banner(kind: .error, message: "Add or choose the account that holds your crypto first.") }
             return
