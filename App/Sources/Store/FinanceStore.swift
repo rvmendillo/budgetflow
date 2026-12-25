@@ -604,7 +604,7 @@ final class FinanceStore: ObservableObject {
 
     // MARK: - Where to keep the next pay (PHP / USDT / USDC)
 
-    nonisolated static let fxCacheKey = "fx.inputs.v1"
+    nonisolated static let fxCacheKey = "fx.inputs.v2"
 
     nonisolated static func loadFXCache() -> FXInputs? {
         if ProcessInfo.processInfo.arguments.contains("-fxFixture") { return fixtureFX() }
@@ -616,9 +616,13 @@ final class FinanceStore: ObservableObject {
     nonisolated static func fixtureFX() -> FXInputs {
         let rates = (0..<200).map { 56 * exp(0.0004 * Double($0)) }
         let tone = (0..<90).map { $0 >= 83 ? -2.5 : -1.0 + 0.1 * sin(Double($0)) }
-        return FXInputs(usdPHP: rates, newsTone: tone,
+        let x0 = FXInputs(usdPHP: rates, newsTone: tone,
                         headlines: [Headline(title: "Sample: peso weakens against the dollar", source: "Sample", link: "", date: Date())],
                         usdtPHP: rates.last! * 1.002, usdcInUSDT: 1.0)
+        // Fixed sample macro inputs (no network in UI tests).
+        var x = x0
+        x.inflationPH = 3.5; x.inflationUS = 2.5; x.seasonalMove = -0.004; x.seasonalSwing = 0.01
+        return x
     }
 
     func currencyAdvice() -> CurrencyAdvice? { cachedCurrencyAdvice }
@@ -745,6 +749,12 @@ final class FinanceStore: ObservableObject {
 
     func updateSettings(_ change: (inout LedgerSettings) -> Void) {
         mutate { change(&$0.settings) }
+    }
+
+    /// Settings that only change the pay-split advice: save, then rebuild the advice right away.
+    func updateCurrencySettings(_ change: (inout LedgerSettings) -> Void) {
+        updateSettings(change)
+        rebuildCurrencyAdvice()
     }
 
     func backupFileURL() throws -> URL {

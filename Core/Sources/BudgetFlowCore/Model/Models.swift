@@ -406,6 +406,12 @@ public struct LedgerSettings: Codable, Hashable, Sendable {
     public var dashboardLayout: [String]?
     /// Optional Home sections the user turned on ("accounts", "review", "month", "forecast", "budgets"). nil = default (minimal).
     public var homeSections: [String]?
+    /// Pay-split style for the PHP / stablecoin advice: "careful", "balanced" (default) or "aggressive".
+    public var currencyRiskStyle: String?
+    /// Central-bank policy rates in percent a year, typed in by the user (no free live source), and when.
+    public var policyRatePH: Double?
+    public var policyRateUS: Double?
+    public var policyRatesDate: Date?
 
     public init(referenceCurrency: String = "PHP", timeZoneID: String? = nil, forecastScope: ForecastScope = .netWorth,
                 forecastHorizonDays: Int = 90, lookbackDays: Int = 365, serverURL: String? = nil) {

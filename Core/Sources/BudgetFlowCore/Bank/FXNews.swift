@@ -30,6 +30,12 @@ public struct FXInputs: Codable, Sendable {
     /// Flexible earn rates in percent a year, when the user's Binance key is saved.
     public var apyUSDT: Double?
     public var apyUSDC: Double?
+    /// Usual log change of USD/PHP over the next 30 days from today's calendar day (10-year average), and its usual swing.
+    public var seasonalMove: Double?
+    public var seasonalSwing: Double?
+    /// Latest yearly consumer-price inflation in percent.
+    public var inflationPH: Double?
+    public var inflationUS: Double?
     public var fetchedAt: Date
     /// Sources that failed, in plain names.
     public var missing: [String]
@@ -62,12 +68,20 @@ public struct FXNewsClient: Sendable {
 
     public func load(now: Date = Date()) async -> FXInputs {
         var out = FXInputs(fetchedAt: now)
-        let start = Date(timeIntervalSince1970: now.timeIntervalSince1970 - 400 * 86_400)
         let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = TimeZone(identifier: "UTC")
+        let tenYears = Date(timeIntervalSince1970: now.timeIntervalSince1970 - 3_660 * 86_400)
         do {
-            let d = try await fetch(URL(string: "https://api.frankfurter.dev/v1/\(f.string(from: start))..?from=USD&to=PHP")!)
-            out.usdPHP = try Self.parseFrankfurter(d)
+            let d = try await fetch(URL(string: "https://api.frankfurter.dev/v1/\(f.string(from: tenYears))..?from=USD&to=PHP")!)
+            let dated = try Self.parseFrankfurterDated(d)
+            out.usdPHP = Array(dated.suffix(400).map(\.1))
+            if let s = Self.seasonal(dated, now: now) { out.seasonalMove = s.move; out.seasonalSwing = s.swing }
         } catch { out.missing.append("exchange rates") }
+        do {
+            let d = try await fetch(URL(string: "https://api.worldbank.org/v2/country/PHL;USA/indicator/FP.CPI.TOTL.ZG?format=json&mrnev=1")!)
+            let inf = try Self.parseWorldBank(d)
+            out.inflationPH = inf["PHL"]; out.inflationUS = inf["USA"]
+            if inf.count < 2 { out.missing.append("inflation") }
+        } catch { out.missing.append("inflation") }
 
         var comps = URLComponents(string: "https://api.gdeltproject.org/api/v2/doc/doc")!
         comps.queryItems = [.init(name: "query", value: Self.gdeltQuery), .init(name: "mode", value: "timelinetone"),
@@ -104,6 +118,43 @@ public struct FXNewsClient: Sendable {
         guard let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let rates = obj["rates"] as? [String: Any] else { throw CryptoError.badResponse("frankfurter") }
         return rates.keys.sorted().compactMap { ((rates[$0] as? [String: Any])?["PHP"] as? NSNumber)?.doubleValue }
+    }
+
+    /// Frankfurter range response as (date, rate) sorted by date.
+    public static func parseFrankfurterDated(_ data: Data) throws -> [(String, Double)] {
+        guard let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let rates = obj["rates"] as? [String: Any] else { throw CryptoError.badResponse("frankfurter") }
+        return rates.keys.sorted().compactMap { k in ((rates[k] as? [String: Any])?["PHP"] as? NSNumber).map { (k, $0.doubleValue) } }
+    }
+
+    /// For each past year, the log change from today's calendar day to 30 days later; returns the mean and spread.
+    public static func seasonal(_ dated: [(String, Double)], now: Date) -> (move: Double, swing: Double)? {
+        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = TimeZone(identifier: "UTC")
+        let points = dated.compactMap { d -> (Date, Double)? in f.date(from: d.0).map { ($0, d.1) } }
+        guard points.count > 400 else { return nil }
+        func rate(on day: Date) -> Double? { points.last { $0.0 <= day }.map(\.1) }
+        var moves: [Double] = []
+        let cal = Calendar(identifier: .gregorian)
+        for back in 1...10 {
+            guard let start = cal.date(byAdding: .year, value: -back, to: now),
+                  let end = cal.date(byAdding: .day, value: 30, to: start), end < now,
+                  let a = rate(on: start), let b = rate(on: end), a > 0, b > 0, start >= points.first!.0 else { continue }
+            moves.append(Foundation.log(b / a))
+        }
+        guard moves.count >= 4 else { return nil }
+        return (Stats.mean(moves), max(Stats.standardDeviation(moves), 0.002))
+    }
+
+    /// World Bank indicator JSON: [meta, [{"countryiso3code":"PHL","value":1.6}, …]] → latest value per country.
+    public static func parseWorldBank(_ data: Data) throws -> [String: Double] {
+        guard let arr = try JSONSerialization.jsonObject(with: data) as? [Any], arr.count > 1,
+              let rows = arr[1] as? [[String: Any]] else { throw CryptoError.badResponse("worldbank") }
+        var out: [String: Double] = [:]
+        for r in rows {
+            guard let c = r["countryiso3code"] as? String, out[c] == nil, let v = (r["value"] as? NSNumber)?.doubleValue else { continue }
+            out[c] = v
+        }
+        return out
     }
 
     /// GDELT timelinetone: {"timeline":[{"data":[{"date":"…","value":-1.2}, …]}]} → values in order.

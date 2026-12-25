@@ -27,6 +27,9 @@ struct CryptoView: View {
             Section {
                 NavigationLink { ProGate(feature: .cryptoForecast) { CryptoForecastView() } } label: { Label("Crypto forecast", systemImage: "chart.line.uptrend.xyaxis") }
             }
+            if store.currency.uppercased() == "PHP" {
+                CurrencyStyleSection()
+            }
             Section("Valued into") {
                 Picker("Account", selection: Binding(get: { store.cryptoAccountID ?? "" }, set: { id in store.updateSettings { $0.cryptoAccountID = id } })) {
                     ForEach(store.snapshot.accounts) { Text($0.name).tag($0.id) }
@@ -80,5 +83,44 @@ struct CryptoView: View {
             }
         }
         .navigationTitle("Crypto (Binance)")
+    }
+}
+
+/// Risk style and optional policy rates for "Where to keep your next pay".
+struct CurrencyStyleSection: View {
+    @EnvironmentObject private var store: FinanceStore
+    @State private var ph = ""
+    @State private var us = ""
+
+    var body: some View {
+        Section {
+            Picker("Style", selection: Binding(
+                get: { CurrencyRiskStyle(setting: store.snapshot.settings.currencyRiskStyle) },
+                set: { v in store.updateCurrencySettings { $0.currencyRiskStyle = v.rawValue } })) {
+                ForEach(CurrencyRiskStyle.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .accessibilityIdentifier("currencyStyle")
+            Text(CurrencyRiskStyle(setting: store.snapshot.settings.currencyRiskStyle).summary)
+                .font(BFFont.footnote).foregroundStyle(.secondary)
+            HStack {
+                TextField("BSP rate %", text: $ph).keyboardType(.decimalPad)
+                TextField("Fed rate %", text: $us).keyboardType(.decimalPad)
+                Button("Save") {
+                    let p = Double(ph.replacingOccurrences(of: ",", with: ".")), u = Double(us.replacingOccurrences(of: ",", with: "."))
+                    store.updateCurrencySettings { s in
+                        s.policyRatePH = p; s.policyRateUS = u; s.policyRatesDate = (p != nil && u != nil) ? Date() : nil
+                    }
+                }
+            }
+        } header: {
+            Text("Where to keep your next pay")
+        } footer: {
+            Text("Policy rates are optional. Type the latest BSP and US Fed rates to include interest after inflation. Leave both empty to skip it.")
+        }
+        .onAppear {
+            ph = store.snapshot.settings.policyRatePH.map { String(format: "%g", $0) } ?? ""
+            us = store.snapshot.settings.policyRateUS.map { String(format: "%g", $0) } ?? ""
+        }
     }
 }

@@ -1,0 +1,25 @@
+schema: 1
+story: currency-advisor-factors
+gate: PASS
+reviewer: bmad-code-review (quick lens)
+status_reason: >
+  12 findings triaged. 8 fixed with tests, 4 dismissed or deferred with reasons. Core tests pass;
+  CI runs the UI test with fixture market data.
+constitution_check: >
+  II tests for every spec scenario; III only country codes, indicator ids, currency codes and public
+  search words leave the device (World Bank call sends PHL;USA and FP.CPI.TOTL.ZG); V every factor and
+  step is explained and the plan carries the guidance disclaimer.
+fixed:
+  - REQ-01 style maximum now bounds dollar spending plus split together (Careful at most 30% of leftover).
+  - REQ-02 test checks the amount against the leftover, not only the share.
+  - REQ-05 swing cut applies only to the signal part; test compares calm vs choppy and keeps direction.
+  - REQ-06 dollar spending is not cut by swings; monthly amount uses the real history length (up to 3 months).
+  - REQ-07 rounding gets its own step and note instead of a wrong cap reason.
+  - Factor weights shown on the card read from the same table the tilt uses.
+  - QA gate file and Dev Agent Record added.
+  - Constitution check recorded here.
+dismissed:
+  - UI test for the steps: steps adding up is checked in Core for all styles and drifts; the UI test keeps the card smoke check.
+  - Style lives in More > Crypto, next to the stablecoin settings; story wording amended to say so.
+  - Single policy rate saves no date: the rate gap needs both rates, so no date is shown until both exist.
+  - Non-USD foreign spending counts as dollar spending: a stablecoin is the nearest hedge available; design says non-PHP.

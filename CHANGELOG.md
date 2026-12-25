@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.33.0
+- Pay split weighs more factors: inflation gap (World Bank), interest after inflation (optional BSP and Fed rates you type in), time of year (10 years of rates), swings, your own dollar spending, how soon you need the money and the round-trip cost of converting.
+- Risk style: Careful, Balanced or Aggressive. A weak peso can now move up to 60% (Balanced) or 80% (Aggressive) of what's left after bills into USDT or USDC.
+- The card shows each step of the split and a "What we looked at" list with every factor's direction and weight.
+
 ## 0.32.0
 - Where to keep your next pay: a split between pesos and USDT/USDC from the USD/PHP trend, peso news mood and the cost of switching. Bills and peso safety cash come first, and stablecoins are capped. Shown on Home and in the Money Report. Guidance only, not financial advice.
 - Spec-driven process: BMAD story, Spec Kit feature, OpenSpec change, constitution 0.2.0.

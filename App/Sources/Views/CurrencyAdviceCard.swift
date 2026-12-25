@@ -44,6 +44,37 @@ struct CurrencyAdviceCard: View {
                 }
                 DisclosureGroup(isExpanded: $showDetails) {
                     VStack(alignment: .leading, spacing: 10) {
+                        Text("HOW WE SPLIT IT · \(a.style.title.uppercased())").font(BFFont.label).tracking(1).foregroundStyle(.secondary)
+                        ForEach(a.steps) { st in
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack {
+                                    Text(st.label).font(BFFont.footnote)
+                                    Spacer()
+                                    if st.php != 0 { Text(Fmt.money(st.php, code: store.currency)).font(BFFont.caption).monospacedDigit().foregroundStyle(Brand.navy) }
+                                    if st.stable != 0 { Text("\(Fmt.money(st.stable, code: store.currency)) \(a.coin.rawValue)").font(BFFont.caption).monospacedDigit().foregroundStyle(Brand.deepTeal) }
+                                }
+                                Text(st.note).font(BFFont.caption2).foregroundStyle(.secondary)
+                            }
+                            .accessibilityElement(children: .combine)
+                        }
+                        Text("WHAT WE LOOKED AT").font(BFFont.label).tracking(1).foregroundStyle(.secondary).padding(.top, 4)
+                        ForEach(a.factors) { f in
+                            HStack(alignment: .top, spacing: 8) {
+                                Image(systemName: Self.arrow(f.direction)).fontWeight(.light)
+                                    .foregroundStyle(f.direction == 1 ? Brand.deepTeal : f.direction == -1 ? Brand.navy : .secondary)
+                                    .frame(width: 18)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    HStack {
+                                        Text(f.name).font(BFFont.footnote)
+                                        Spacer()
+                                        Text(f.weight > 0 ? "\(Int(f.weight * 100))%" : "adjusts").font(BFFont.caption2).foregroundStyle(.secondary)
+                                    }
+                                    Text(f.direction == nil ? "No data right now." : f.note).font(BFFont.caption2).foregroundStyle(.secondary)
+                                }
+                            }
+                            .accessibilityElement(children: .combine)
+                            .accessibilityIdentifier("factor.\(f.id)")
+                        }
                         ForEach(a.findings) { f in
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(f.title).font(BFFont.subheadline.weight(.medium))
@@ -74,6 +105,16 @@ struct CurrencyAdviceCard: View {
                 Text("\(CurrencyAdvice.disclaimer) Updated \(Self.ago(a.asOf)).")
                     .font(BFFont.caption2).foregroundStyle(.secondary)
             }
+        }
+    }
+
+    /// Up arrow leans to dollars, down to pesos.
+    static func arrow(_ d: Int?) -> String {
+        switch d {
+        case 1: return "arrow.up.right"
+        case -1: return "arrow.down.right"
+        case 0: return "minus"
+        default: return "questionmark"
         }
     }
 

@@ -179,6 +179,121 @@ final class CurrencyAdvisorTests: XCTestCase {
         XCTAssertNotNil(CurrencyAdvisor.advise(x, snapshot: snap, report: r, review: v), "UI fixture must produce a card")
     }
 
+    // MARK: 0.33 factors and styles
+
+    func styled(_ style: String, _ x: FXInputs, edit: (inout LedgerSnapshot) -> Void = { _ in }) -> CurrencyAdvice {
+        var (s, _, _) = ledger()
+        s.settings.currencyRiskStyle = style
+        edit(&s)
+        let now = clock.noon(today)
+        let r = AnalyticsEngine.report(snapshot: s, scope: .netWorth, now: now)
+        let v = ReviewEngine.review(snapshot: s, report: r, budgets: [], today: today, now: now)
+        return CurrencyAdvisor.advise(x, snapshot: s, report: r, review: v)!
+    }
+
+    func leftover(_ a: CurrencyAdvice) -> Double {
+        a.steps.first { $0.id == "split" }.map { $0.php + $0.stable } ?? 0
+    }
+
+    func testStylesChangeTheLean() {
+        let x = inputs(drift: 0.0005, shift: -2)
+        let agg = styled("aggressive", x), care = styled("careful", x), bal = styled("balanced", x)
+        XCTAssertGreaterThanOrEqual(agg.share, 0.5, "aggressive leans hard with a weak peso")
+        XCTAssertLessThanOrEqual(care.share, 0.3)
+        XCTAssertGreaterThan(agg.stableAmount, bal.stableAmount)
+        XCTAssertGreaterThan(bal.stableAmount, care.stableAmount)
+        XCTAssertGreaterThanOrEqual(agg.stableAmount, 0.5 * leftover(agg) - 10, "REQ-02: amount, not only share")
+        XCTAssertLessThanOrEqual(care.stableAmount, 0.3 * leftover(care) + 1)
+        // Careful stays within 30% even with dollar spending on top.
+        let careUSD = styled("careful", x) { s in
+            for k in 0..<3 {
+                s.transactions.append(LedgerTransaction(id: "u\(k)", accountID: "bank", date: self.clock.noon(self.today - 10 - 30 * k), amount: -500,
+                                                        currency: "USD", refAmount: -30_000, category: "Software", source: .manual))
+            }
+        }
+        let lb = careUSD.steps.filter { ["usd", "split"].contains($0.id) }.reduce(0) { $0 + $1.php + $1.stable }
+        XCTAssertLessThanOrEqual(careUSD.stableAmount, 0.3 * lb + 1)
+    }
+
+    func testInflationAndRateGap() {
+        var hi = inputs(drift: 0.0001, shift: 0); hi.inflationPH = 6; hi.inflationUS = 2
+        var eq = hi; eq.inflationPH = 3; eq.inflationUS = 2
+        XCTAssertGreaterThan(styled("balanced", hi).share, styled("balanced", eq).share)
+        let lowYield = styled("balanced", eq) { $0.settings.policyRatePH = 3; $0.settings.policyRateUS = 5 }
+        let highYield = styled("balanced", eq) { $0.settings.policyRatePH = 7; $0.settings.policyRateUS = 3 }
+        XCTAssertGreaterThan(lowYield.share, highYield.share)
+        XCTAssertTrue(highYield.factors.contains { $0.id == "rates" && $0.direction == -1 })
+    }
+
+    func testSeason() {
+        var firm = inputs(drift: 0.0002, shift: 0); firm.seasonalMove = -0.02; firm.seasonalSwing = 0.01
+        var weak = firm; weak.seasonalMove = 0.02
+        XCTAssertLessThan(styled("balanced", firm).share, styled("balanced", weak).share)
+    }
+
+    func testSwingsShrinkNotFlip() {
+        var calm = fx(drift: 0.0005, days: 400)
+        var rng = MoneyReportTests.SplitMix(s: 11)
+        let n = calm.count
+        for i in (n - 30)..<n { calm[i] *= exp(0.02 * (rng.next() - 0.5)) }
+        let choppy = FXInputs(usdPHP: calm, newsTone: tone(shift: -2), usdtPHP: calm.last! * 1.001, usdcInUSDT: 1)
+        let a = styled("balanced", choppy)
+        let calmA = styled("balanced", FXInputs(usdPHP: fx(drift: 0.0005, days: 400), newsTone: tone(shift: -2), usdtPHP: calm.last! * 1.001, usdcInUSDT: 1))
+        XCTAssertGreaterThan(a.stableAmount, 0, "direction kept")
+        XCTAssertLessThan(a.stableAmount, calmA.stableAmount + 1)
+        XCTAssertGreaterThan(a.signals.first { $0.id == "swings" }?.value ?? 0, 1.3)
+        XCTAssertGreaterThanOrEqual(a.tilt, 0, "direction unchanged")
+        XCTAssertTrue(a.steps.first { $0.id == "split" }?.note.contains("swinging") ?? false)
+    }
+
+    func testDollarSpendingHedgedFirst() {
+        let x = inputs(drift: 0, shift: 0)
+        let a = styled("balanced", x) { s in
+            for k in 0..<3 {
+                s.transactions.append(LedgerTransaction(id: "usd\(k)", accountID: "bank", date: self.clock.noon(self.today - 10 - 30 * k), amount: -50,
+                                                        currency: "USD", refAmount: -3_000, category: "Software", source: .manual))
+            }
+        }
+        XCTAssertEqual(a.steps.first { $0.id == "usd" }?.stable ?? 0, 3_000, accuracy: 1)
+        XCTAssertGreaterThanOrEqual(a.stableAmount, 3_000)
+    }
+
+    func testShortHorizonCostlyRoundTripNoBuy() {
+        let x = inputs(drift: 0.0002, shift: -1, premium: 0.01)
+        let a = advise(x, opening: 0, daily: 1_950)
+        XCTAssertEqual(a.stableAmount, 0)
+        XCTAssertTrue(a.factors.contains { $0.id == "horizon" && $0.direction == -1 })
+    }
+
+    func testStepsAddUp() {
+        for style in ["careful", "balanced", "aggressive"] {
+            for drift in [-0.0004, 0.0, 0.0006] {
+                let a = styled(style, inputs(drift: drift, shift: drift > 0 ? -2 : 1))
+                let php = a.steps.reduce(0) { $0 + $1.php }, st = a.steps.reduce(0) { $0 + $1.stable }
+                XCTAssertEqual(php + st, a.income, accuracy: 0.5, "\(style) \(drift)")
+                XCTAssertEqual(st, a.stableAmount, accuracy: 0.5, "\(style) \(drift)")
+            }
+        }
+    }
+
+    func testWorldBankAndSeasonParsers() throws {
+        let wb = #"[{"page":1},[{"countryiso3code":"PHL","date":"2025","value":1.66},{"countryiso3code":"USA","date":"2025","value":2.9},{"countryiso3code":"PHL","date":"2024","value":3.2}]]"#
+        let v = try FXNewsClient.parseWorldBank(Data(wb.utf8))
+        XCTAssertEqual(v["PHL"] ?? 0, 1.66, accuracy: 1e-9)
+        XCTAssertEqual(v["USA"] ?? 0, 2.9, accuracy: 1e-9)
+        XCTAssertThrowsError(try FXNewsClient.parseWorldBank(Data("{}".utf8)))
+        // 11 years of daily rates where the dollar always rises 1% over each 30-day stretch from Dec 25.
+        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = TimeZone(identifier: "UTC")
+        let now = f.date(from: "2026-12-25")!
+        var dated: [(String, Double)] = []
+        for d in stride(from: -4_100, through: 0, by: 1) {
+            let day = now.addingTimeInterval(Double(d) * 86_400)
+            dated.append((f.string(from: day), 50 * exp(0.01 / 30 * Double(d))))
+        }
+        let s = try XCTUnwrap(FXNewsClient.seasonal(dated, now: now))
+        XCTAssertEqual(s.move, 0.01, accuracy: 0.001)
+    }
+
     func testNoIncomeNoAdvice() {
         let l = MoneyReportTests.Ledger(clock: clock, today: today)
         let now = clock.noon(today)
