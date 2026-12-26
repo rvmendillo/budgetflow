@@ -105,5 +105,8 @@ struct BudgetFlowElementWidget: Widget {
 
 @main
 struct BudgetFlowWidgets: WidgetBundle {
-    var body: some Widget { BudgetFlowElementWidget() }
+    var body: some Widget {
+        BudgetFlowDashboardWidget()
+        BudgetFlowElementWidget()
+    }
 }

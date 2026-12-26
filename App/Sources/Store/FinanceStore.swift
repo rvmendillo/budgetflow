@@ -112,6 +112,7 @@ final class FinanceStore: ObservableObject {
             guard !Task.isCancelled else { return }
             self?.forecast = result
             self?.forecastRunning = false
+            self?.publishWidgets()
         }
     }
 
@@ -633,6 +634,12 @@ final class FinanceStore: ObservableObject {
         cachedCurrencyAdvice = CurrencyAdvisor.advise(fxInputs, snapshot: snapshot, report: report, review: review)
     }
 
+    /// Advice changed outside a report rebuild (market data or style): refresh it and the widgets.
+    func rebuildCurrencyAdviceAndWidgets() {
+        rebuildCurrencyAdvice()
+        publishWidgets()
+    }
+
     /// Refreshes market data at most every 6 hours unless forced. Sends only currency codes and public search words.
     func refreshFX(force: Bool = false) async {
         if ProcessInfo.processInfo.arguments.contains("-fxFixture") || ProcessInfo.processInfo.arguments.contains("-uiTesting") { return }
@@ -647,11 +654,11 @@ final class FinanceStore: ObservableObject {
             // Keep the last good data but say the update failed.
             if !old.missing.contains("latest update") { old.missing.append("latest update") }
             fxInputs = old
-            rebuildCurrencyAdvice()
+            rebuildCurrencyAdviceAndWidgets()
             return
         }
         fxInputs = fresh
-        rebuildCurrencyAdvice()
+        rebuildCurrencyAdviceAndWidgets()
         if let d = try? JSONEncoder().encode(fresh) { UserDefaults.standard.set(d, forKey: FinanceStore.fxCacheKey) }
     }
 
@@ -738,10 +745,19 @@ final class FinanceStore: ObservableObject {
     /// Writes every element's current value for the widgets, then asks WidgetKit to redraw.
     func publishWidgets() {
         let elements = ElementEngine.snapshotAll(dashboardElements, snapshot: snapshot, report: report, extras: metricExtras())
-        let payload = WidgetPayload(currency: currency, updated: Date(), elements: elements)
+        var digest: DashboardDigest?
+        if let report {
+            let budgets = budgetStatuses()
+            let review = ReviewEngine.review(snapshot: snapshot, report: report, budgets: budgets, today: clock.today())
+            digest = DashboardDigest.build(report: report, review: review, forecast: forecast, budgets: budgets,
+                                           advice: cachedCurrencyAdvice, currency: currency)
+        }
+        let payload = WidgetPayload(currency: currency, updated: Date(), elements: elements, dashboard: digest)
         // Pyto / Pythonista file and Shortcuts actions work with any signature.
-        Integrations.publish(payload)
-        pushRemoteWidgetFeed(payload)
+        // Shortcuts / Pyto files and the remote feed keep the element list only, as before.
+        var elementsOnly = payload; elementsOnly.dashboard = nil
+        Integrations.publish(elementsOnly)
+        pushRemoteWidgetFeed(elementsOnly)
         guard WidgetStore.isAvailable else { return }
         WidgetStore.save(payload)
         WidgetCenter.shared.reloadAllTimelines()

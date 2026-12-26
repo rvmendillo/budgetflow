@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change fix-double-face-id. Update Purpose after archive.
+Locks BudgetFlow behind Face ID, Touch ID or the passcode, asking once per unlock and unlocking saved keys with the same check.
 
 ## Requirements
 

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.34.0
+- Dashboard widget: the landscape dashboard on the Home Screen (small, medium, large). Net worth, health, last 30 days, savings rate, forecast, budgets, the next 30 days and the pay split.
+
 ## 0.33.1
 - Face ID asks once: launch syncs wait for the app lock and share its check.
 

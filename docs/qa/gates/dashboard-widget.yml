@@ -1,0 +1,24 @@
+schema: 1
+story: dashboard-widget
+gate: PASS
+reviewer: bmad-code-review (quick lens)
+status_reason: >
+  14 findings triaged. 8 fixed, 6 dismissed with reasons. Core 159 tests pass; CI builds the widget extension.
+constitution_check: >
+  II DashboardDigest tested in Core; III digest stays on device (remote feed and integration files keep elements only).
+fixed:
+  - Public inits on DashboardDigest and nested types so the widget module builds.
+  - REQ-03 budgets and insights keep the landscape order.
+  - REQ-02 forecast end shows its range.
+  - Pay split reads "keep X in pesos, put Y into USDT" in the reference currency.
+  - Payload size checked by test (< 16 KB).
+  - Budgets computed once per publish.
+  - QA gate file added.
+  - Constitution check recorded here.
+dismissed:
+  - Compact money in widgets: widget space needs short amounts; values are the same.
+  - No today marker: dash style and colour separate recorded and forecast.
+  - app-lock spec Purpose: filled the placeholder left by the 0.33.1 archive so strict validation passes.
+  - Small size not in spec: a bonus glance of the same figures.
+  - Extra rebuild on forecast/FX: cheap and keeps the widget current.
+  - Insights not displayed: kept in the digest for a later size; widget space goes to budgets and next items.

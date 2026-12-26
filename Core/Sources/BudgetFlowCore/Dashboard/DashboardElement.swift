@@ -214,9 +214,12 @@ public struct WidgetPayload: Codable, Sendable {
     public var currency: String
     public var updated: Date
     public var elements: [ElementSnapshot]
-    public init(currency: String, updated: Date, elements: [ElementSnapshot]) {
+    /// The landscape dashboard in short form, for the "Dashboard" widget. nil in older payloads.
+    public var dashboard: DashboardDigest?
+    public init(currency: String, updated: Date, elements: [ElementSnapshot], dashboard: DashboardDigest? = nil) {
         self.currency = currency
         self.updated = updated
         self.elements = elements
+        self.dashboard = dashboard
     }
 }
