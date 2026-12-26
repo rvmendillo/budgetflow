@@ -1,0 +1,22 @@
+schema: 1
+story: key-export
+gate: PASS
+reviewer: bmad-code-review (quick lens)
+status_reason: >
+  10 findings triaged. 9 fixed, 1 dismissed with reason. App-only change; CI builds and runs UI tests.
+  Face ID and the key sheet are checked manually on device.
+constitution_check: >
+  III keys show only after a fresh check, never in logs, widgets or the local API; leaving the device
+  needs an explicit warning and confirmation by the user.
+fixed:
+  - revealAll drops the result if the app locked while the prompt was up (epoch and appLockHolds), INV-3.
+  - Sheet closes on background only; inactive (share sheet, Control Center) blurs values instead.
+  - Cancel no longer shows an error; a later success clears it.
+  - Button disabled while a check runs, so one prompt per tap.
+  - Share all needs a warning confirmation first.
+  - Copied label resets after the 60-second expiry.
+  - Mask shows the last 4 characters only for keys of 12 or more characters.
+  - Account list built from the existing constants.
+  - Story gained REQ-03 (copy) and REQ-04 (share) with verification rows.
+dismissed:
+  - No automated test; Keychain and Face ID cannot run in the simulator UI tests without a device passcode. Manual device checks cover it.

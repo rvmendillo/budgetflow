@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.35.0
+- Settings → API keys → Show saved keys: after Face ID or the passcode, view, copy or share your saved Binance, Wallet, server and license keys. The sheet closes when you leave the app.
+
 ## 0.34.0
 - Dashboard widget: the landscape dashboard on the Home Screen (small, medium, large). Net worth, health, last 30 days, savings rate, forecast, budgets, the next 30 days and the pay split.
 

@@ -77,6 +77,7 @@ struct SettingsView: View {
                     .font(BFFont.caption).foregroundStyle(.secondary)
             }
             AppLockSettings(lock: lock)
+            SavedKeysSection()
             Section("Backup") {
                 Button("Create backup file") {
                     do { backupURL = try store.backupFileURL() } catch { store.banner = Banner(kind: .error, message: error.localizedDescription) }

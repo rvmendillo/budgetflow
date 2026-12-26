@@ -144,6 +144,32 @@ enum Keychain {
         return await authenticate(reason: reason).0
     }
 
+    /// Labels for every key the user can view and export.
+    @MainActor static var exportable: [(account: String, label: String)] { [
+        (FinanceStore.binanceKeyAccount, "Binance API key"),
+        (FinanceStore.binanceSecretAccount, "Binance API secret"),
+        (FinanceStore.walletTokenAccount, "Wallet token"),
+        (BankClient.tokenAccount, "BudgetFlow server token"),
+        (LicenseStore.keychainAccount, "BudgetFlow license"),
+    ] }
+
+    /// Always asks for Face ID / passcode (even if keys are already unlocked), then returns
+    /// every saved key. Nothing is cached beyond what the normal unlock already keeps.
+    /// Throws the LAError on failure; returns nil if the app locked while the prompt was up.
+    @MainActor static func revealAll(reason: String) async throws -> [(label: String, value: String)]? {
+        let started = lock.locked { epoch }
+        let ctx = LAContext()
+        ctx.localizedFallbackTitle = "Use Passcode"
+        guard try await ctx.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) else { return nil }
+        guard lock.locked({ epoch == started && !appLockHolds }) else { return nil }
+        var out: [(label: String, value: String)] = []
+        for (account, label) in exportable {
+            let v = lock.locked({ cache[account] }) ?? read(account, context: ctx)
+            if let v, !v.isEmpty { out.append((label, v)) }
+        }
+        return out
+    }
+
     /// Rewrites stored keys in the preferred mode (needs the cache filled, i.e. after unlock).
     private static func upgradeIfNeeded() {
         let target = preferred
