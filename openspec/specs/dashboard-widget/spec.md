@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change add-dashboard-widget. Update Purpose after archive.
+Puts the landscape dashboard on the Home Screen as a widget, using the same figures as the app and keeping the data on the device.
 
 ## Requirements
 
